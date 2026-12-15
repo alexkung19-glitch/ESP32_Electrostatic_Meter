@@ -1,0 +1,130 @@
+# 建置 Android APK 與 Windows EXE，並發布到 GitHub Releases。
+# 觸發方式：
+#   1. Actions 頁面手動執行（workflow_dispatch），填版本號（例如 v0.1.0）
+#   2. 推送 v* tag（例如 git tag v0.1.0 && git push origin v0.1.0）
+name: Build APK and EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release 版本號（例如 v0.1.0）'
+        required: true
+        default: 'v0.1.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install app dependencies
+        working-directory: app
+        run: npm install
+      - name: Prepare web assets
+        working-directory: app
+        run: npm run prepare
+      - name: Add Android platform (generated in CI, not committed)
+        working-directory: app
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+      # debug 簽章 APK 可直接安裝到手機測試；
+      # 正式上架 Google Play 需改用 release keystore 簽章（assembleRelease）。
+      - name: Build debug APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug
+      - name: Rename APK
+        run: cp app/android/app/build/outputs/apk/debug/app-debug.apk "Esp32ElectrostaticMeter-${VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: Esp32ElectrostaticMeter-*.apk
+
+  windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install app dependencies
+        working-directory: app
+        run: npm install
+      - name: Prepare web assets
+        working-directory: app
+        run: npm run prepare
+      - name: Generate app icon (not committed as binary)
+        run: |
+          pip install pillow
+          python app/scripts/generate-icon.py
+      # portable 單檔 EXE，免安裝。未做程式碼簽章，
+      # 首次執行 Windows SmartScreen 可能跳警告，需點「其他資訊 → 仍要執行」。
+      - name: Build portable EXE
+        working-directory: app
+        run: npx electron-builder --win portable
+      - name: Rename EXE
+        shell: bash
+        run: |
+          exe=$(ls app/dist/*.exe | head -n 1)
+          cp "$exe" "Esp32ElectrostaticMeter-${VERSION}.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: Esp32ElectrostaticMeter-*.exe
+
+  release:
+    name: Publish GitHub Release
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## ESP32 靜電計 App
+
+          與網頁版同一套程式碼打包的 Android / Windows 版本，透過 MQTT 即時顯示
+          Vpp、Offset 與校正換算後的靜電輸出（kV）。
+
+          ### 下載與安裝
+          - **Android**：下載 `.apk` 後安裝。需允許「安裝未知來源應用程式」。
+            此為 debug 簽章版本，可直接安裝測試；正式上架需 release 簽章。
+          - **Windows**：下載 `.exe` 直接執行（portable 免安裝）。
+            未做程式碼簽章，SmartScreen 跳警告時點「其他資訊 → 仍要執行」。
+
+          ### 注意
+          - App 需要網路連到 MQTT broker（預設 broker.emqx.io）才能收到即時資料；
+            沒有硬體時可用內建「示範模式」。
+          - kV 校正公式有效範圍為 Offset 0.91–2.51 V，超出會標示外推警告。
+          EOF
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$VERSION" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$VERSION" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "ESP32 靜電計 $VERSION" \
+              --notes-file release-notes.md
+          fi
