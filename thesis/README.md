@@ -3,7 +3,9 @@
 本目錄整理碩士論文題目「ESP32 靜電計」的程式、校正數據與外殼設計紀錄，
 並與 repo 根目錄的即時監控網頁（`../index.html`）對應。
 
-> 注意：本目錄是**程式與數據的整理**，不含論文文件本身（論文 PDF / Word 未包含在來源檔案中）。
+> 注意：本目錄包含程式、校正數據、外殼紀錄，以及碩士論文五章初稿
+> （[`manuscript/`](manuscript/README.md)，含中英文摘要、文獻探討、圖表清單與附錄規劃；
+> 正式論文 PDF / Word 尚未組裝，學校格式待補）。
 > 感測前端（TL071 電路）的細節——電路圖、元件參數、增益、探頭/感測電極幾何——
 > 來源未提供，標示為「待補」，本文不杜撰電路參數。
 
@@ -109,13 +111,16 @@
 - [ ] **遠端 reboot 指令**（舊版 control topic）無驗證，任何人可觸發；勿在正式版保留。
 
 ### 文件與硬體
-- [ ] **論文文件本身未包含**：建議把論文 PDF（或章節來源）與口試簡報另行版控或連結。
+- [x] **論文五章初稿已建立**：見 [`manuscript/`](manuscript/README.md)
+      （摘要、五章、參考文獻、圖表清單、附錄規劃）；正式 PDF/Word 待依學校格式組裝，
+      口試簡報建議另行版控或連結。
 - [ ] **外殼**：SLDPRT 建議匯出 STEP/STL 一併版控，並補尺寸/材質/列印參數
       （見 `hardware/case/README.md`）。
 - [ ] **實驗紀錄模板**：每次量測記錄日期、距離、溫濕度、儀器設定，方便論文追溯。
 
 ## 相關文件
 
+- 論文初稿（五章）：[`manuscript/README.md`](manuscript/README.md)
 - 校正分析：[`docs/calibration-analysis.md`](docs/calibration-analysis.md)
 - 最後檢查報告：[`docs/final-check.md`](docs/final-check.md)
 - 校正原始數據：[`data/tl071a-offset-output.csv`](data/tl071a-offset-output.csv)

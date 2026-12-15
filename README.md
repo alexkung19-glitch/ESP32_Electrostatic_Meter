@@ -141,6 +141,7 @@ publish 一筆 JSON 到 `iot/electrostatic/field`：
 本專案同時是碩士論文「ESP32 靜電計（靜電場量測）」的即時監控端。
 論文相關檔案整理在 [`thesis/`](thesis/README.md)：
 
+- 論文五章初稿（[`thesis/manuscript/`](thesis/manuscript/README.md)：摘要、緒論、文獻探討、研究方法、結果與分析、結論與建議）
 - 系統架構與版本演進（舊版 → 1016a OLED 版 → 1016d OLED + MQTT TLS 版）
 - 論文版韌體原始碼（已去敏，Wi-Fi 帳密改由 `config.h` 提供）
 - TL071 校正數據（CSV）與校正分析（Offset → Output kV 線性關係，換算已實作於網頁與韌體）
