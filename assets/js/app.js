@@ -2,7 +2,10 @@
  * ESP32 AFG Monitor 前端邏輯
  *
  * 資料格式（與原版相容，韌體 publish 的 JSON）：
- *   { "vpp": 1.23, "offset": 1.65, "adc_min": 1200, "adc_max": 2700 }
+ *   { "vpp": 1.23, "offset": 1.65, "output_kv": 1.995,
+ *     "adc_min": 1200, "adc_max": 2700 }
+ * output_kv 可由韌體直接提供；缺漏時網頁以校正公式
+ * output_kv = 1.2727 * offset - 0.1071 換算（係數見 config.js）。
  * 欄位可缺漏（缺漏顯示為 --），但至少要有一個有效欄位。
  *
  * 純函式（parseReading / clamp / computeStats / readingsToCsv 等）
@@ -17,6 +20,20 @@
   var VPP_MAX = 50; // 合理上限，避免異常值把圖表拉爆
   var OFFSET_MIN = -50;
   var OFFSET_MAX = 50;
+  var OUTPUT_KV_MIN = -100;
+  var OUTPUT_KV_MAX = 100;
+
+  // 預設校正係數，與 assets/js/config.js 的 calibration 相同；
+  // 來源：13 筆 TL071a 數據迴歸（thesis/docs/calibration-analysis.md）。
+  // 瀏覽器端會以 config.js 的值覆寫；Node 測試未載入 config 時用此預設。
+  var DEFAULT_CALIBRATION = {
+    slopeKvPerV: 1.2727,
+    interceptKv: -0.1071,
+    validOffsetMinV: 0.91,
+    validOffsetMaxV: 2.51,
+    rSquared: 0.9127,
+    rmseKv: 0.183
+  };
 
   /* ---------------- 純函式 ---------------- */
 
@@ -40,13 +57,56 @@
     return null;
   }
 
+  // 校正物件正規化：未提供時用預設值；欄位無效或範圍顛倒時回傳 null
+  function normalizeCalibration(calibration) {
+    var c = calibration === undefined || calibration === null
+      ? DEFAULT_CALIBRATION : calibration;
+    if (typeof c !== 'object') return null;
+    var normalized = {
+      slopeKvPerV: toFiniteNumber(c.slopeKvPerV),
+      interceptKv: toFiniteNumber(c.interceptKv),
+      validOffsetMinV: toFiniteNumber(c.validOffsetMinV),
+      validOffsetMaxV: toFiniteNumber(c.validOffsetMaxV),
+      rSquared: toFiniteNumber(c.rSquared),
+      rmseKv: toFiniteNumber(c.rmseKv)
+    };
+    if (normalized.slopeKvPerV === null || normalized.interceptKv === null ||
+        normalized.validOffsetMinV === null || normalized.validOffsetMaxV === null ||
+        normalized.validOffsetMinV > normalized.validOffsetMaxV) {
+      return null;
+    }
+    return normalized;
+  }
+
+  /**
+   * Offset (V) 換算靜電輸出 (kV)：output_kv = slope * offset + intercept。
+   * 不 clamp：超出校正範圍仍回傳外推值，由 isWithinCalibration 標示。
+   * 無效輸入（NaN / 非數字 / 校正係數無效）回傳 null。
+   */
+  function offsetToKv(offsetV, calibration) {
+    var offset = toFiniteNumber(offsetV);
+    var c = normalizeCalibration(calibration);
+    if (offset === null || c === null) return null;
+    return c.slopeKvPerV * offset + c.interceptKv;
+  }
+
+  /** offset 是否落在校正數據支持的範圍內（含邊界）；無效輸入為 false */
+  function isWithinCalibration(offsetV, calibration) {
+    var offset = toFiniteNumber(offsetV);
+    var c = normalizeCalibration(calibration);
+    if (offset === null || c === null) return false;
+    return offset >= c.validOffsetMinV && offset <= c.validOffsetMaxV;
+  }
+
   /**
    * 解析並驗證一筆資料。
    * @param {string|object} payload MQTT 訊息字串或已解析的物件
-   * @returns {{ok:true, data:{vpp:?number, offset:?number, adc_min:?number, adc_max:?number}, warnings:string[]}
+   * @param {object} [calibration] 校正係數（見 config.js）；未提供時用預設值
+   * @returns {{ok:true, data:{vpp:?number, offset:?number, output_kv:?number,
+   *           calibrationInRange:boolean, adc_min:?number, adc_max:?number}, warnings:string[]}
    *          | {ok:false, error:string, warnings:string[]}}
    */
-  function parseReading(payload) {
+  function parseReading(payload, calibration) {
     var warnings = [];
     var raw = payload;
 
@@ -62,7 +122,10 @@
       return { ok: false, error: '資料不是 JSON 物件', warnings: warnings };
     }
 
-    var data = { vpp: null, offset: null, adc_min: null, adc_max: null };
+    var data = {
+      vpp: null, offset: null, output_kv: null,
+      calibrationInRange: false, adc_min: null, adc_max: null
+    };
 
     if (raw.vpp !== undefined) {
       var vpp = toFiniteNumber(raw.vpp);
@@ -83,6 +146,23 @@
         if (data.offset !== offset) warnings.push('offset 超出合理範圍，已修正為 ' + data.offset);
       }
     }
+
+    // output_kv：payload 有有效值就採用，否則由 offset 以校正公式換算
+    if (raw.output_kv !== undefined) {
+      var outputKv = toFiniteNumber(raw.output_kv);
+      if (outputKv === null) {
+        warnings.push('output_kv 不是有效數字，已忽略');
+      } else {
+        data.output_kv = clamp(outputKv, OUTPUT_KV_MIN, OUTPUT_KV_MAX);
+        if (data.output_kv !== outputKv) {
+          warnings.push('output_kv 超出合理範圍，已修正為 ' + data.output_kv);
+        }
+      }
+    }
+    if (data.output_kv === null && data.offset !== null) {
+      data.output_kv = offsetToKv(data.offset, calibration);
+    }
+    data.calibrationInRange = isWithinCalibration(data.offset, calibration);
 
     ['adc_min', 'adc_max'].forEach(function (key) {
       if (raw[key] === undefined) return;
@@ -105,9 +185,9 @@
       warnings.push('adc_min 大於 adc_max，已互換');
     }
 
-    if (data.vpp === null && data.offset === null &&
+    if (data.vpp === null && data.offset === null && data.output_kv === null &&
         data.adc_min === null && data.adc_max === null) {
-      return { ok: false, error: '資料中沒有任何有效欄位（vpp / offset / adc_min / adc_max）', warnings: warnings };
+      return { ok: false, error: '資料中沒有任何有效欄位（vpp / offset / output_kv / adc_min / adc_max）', warnings: warnings };
     }
 
     return { ok: true, data: data, warnings: warnings };
@@ -136,18 +216,29 @@
     return { ok: true, value: value };
   }
 
-  /** readings: [{timestamp, vpp, offset, adc_min, adc_max}, ...] */
+  /** readings: [{timestamp, vpp, offset, output_kv, adc_min, adc_max}, ...] */
   function computeStats(readings) {
     var list = Array.isArray(readings) ? readings : [];
-    var vppValues = list
-      .map(function (r) { return r ? toFiniteNumber(r.vpp) : null; })
-      .filter(function (v) { return v !== null; });
-    var sum = vppValues.reduce(function (a, b) { return a + b; }, 0);
+    function valuesOf(key) {
+      return list
+        .map(function (r) { return r ? toFiniteNumber(r[key]) : null; })
+        .filter(function (v) { return v !== null; });
+    }
+    function avg(values) {
+      return values.length
+        ? values.reduce(function (a, b) { return a + b; }, 0) / values.length
+        : null;
+    }
+    var vppValues = valuesOf('vpp');
+    var kvValues = valuesOf('output_kv');
     return {
       count: list.length,
       vppCount: vppValues.length,
-      vppAvg: vppValues.length ? sum / vppValues.length : null,
-      vppMax: vppValues.length ? Math.max.apply(null, vppValues) : null
+      vppAvg: avg(vppValues),
+      vppMax: vppValues.length ? Math.max.apply(null, vppValues) : null,
+      outputKvCount: kvValues.length,
+      outputKvAvg: avg(kvValues),
+      outputKvMax: kvValues.length ? Math.max.apply(null, kvValues) : null
     };
   }
 
@@ -159,11 +250,11 @@
 
   function readingsToCsv(readings) {
     var list = Array.isArray(readings) ? readings : [];
-    var lines = ['timestamp,vpp,offset,adc_min,adc_max'];
+    var lines = ['timestamp,vpp,offset,output_kv,adc_min,adc_max'];
     list.forEach(function (r) {
       if (!r) return;
       var ts = r.timestamp instanceof Date ? r.timestamp.toISOString() : r.timestamp;
-      lines.push([ts, r.vpp, r.offset, r.adc_min, r.adc_max].map(csvCell).join(','));
+      lines.push([ts, r.vpp, r.offset, r.output_kv, r.adc_min, r.adc_max].map(csvCell).join(','));
     });
     return lines.join('\n') + '\n';
   }
@@ -182,9 +273,12 @@
     var offset = 1.65 + 0.15 * Math.sin(t / 7);
     var vpp = 1.2 + 0.7 * (0.5 + 0.5 * Math.sin(t / 3.1)) + 0.05 * Math.sin(t * 2.3);
     var toAdc = function (volts) { return Math.round(clamp(volts / 3.3 * ADC_MAX, 0, ADC_MAX)); };
+    var roundedOffset = Math.round(offset * 1000) / 1000;
     return {
       vpp: Math.round(vpp * 1000) / 1000,
-      offset: Math.round(offset * 1000) / 1000,
+      offset: roundedOffset,
+      // 與韌體一致附上換算值；即使拿掉，parseReading 也會由 offset 換算
+      output_kv: Math.round(offsetToKv(roundedOffset) * 1000) / 1000,
       adc_min: toAdc(offset - vpp / 2),
       adc_max: toAdc(offset + vpp / 2)
     };
@@ -192,8 +286,11 @@
 
   var api = {
     ADC_MAX: ADC_MAX,
+    DEFAULT_CALIBRATION: DEFAULT_CALIBRATION,
     clamp: clamp,
     toFiniteNumber: toFiniteNumber,
+    offsetToKv: offsetToKv,
+    isWithinCalibration: isWithinCalibration,
     parseReading: parseReading,
     validateBrokerUrl: validateBrokerUrl,
     validateTopic: validateTopic,
@@ -221,7 +318,8 @@
     staleAfterMs: defaults.staleAfterMs || 5000,
     historyLimit: defaults.historyLimit || 300,
     demoIntervalMs: defaults.demoIntervalMs || 500,
-    storageKey: defaults.storageKey || 'esp32-afg-monitor-settings'
+    storageKey: defaults.storageKey || 'esp32-afg-monitor-settings',
+    calibration: normalizeCalibration(defaults.calibration) || DEFAULT_CALIBRATION
   };
 
   function $(id) { return document.getElementById(id); }
@@ -278,11 +376,23 @@
     els.statCount.textContent = String(packetCount);
     els.statVppAvg.textContent = fmt(stats.vppAvg, 2);
     els.statVppMax.textContent = fmt(stats.vppMax, 2);
+    if (els.kvStats) {
+      els.kvStats.textContent =
+        '平均 ' + fmt(stats.outputKvAvg, 2) + ' kV · 最大 ' +
+        fmt(stats.outputKvMax, 2) + ' kV';
+    }
   }
 
   function renderReading(data) {
     els.vpp.textContent = fmt(data.vpp, 2);
     els.offset.textContent = fmt(data.offset, 2);
+
+    // 靜電輸出 kV：值照常顯示；offset 超出校正範圍時標示外推警告
+    if (els.outputKv) els.outputKv.textContent = fmt(data.output_kv, 2);
+    var extrapolated = data.offset !== null && data.output_kv !== null &&
+      !data.calibrationInRange;
+    if (els.calibrationWarning) els.calibrationWarning.hidden = !extrapolated;
+    if (els.cardKv) els.cardKv.classList.toggle('out-of-range', extrapolated);
 
     if (data.adc_min !== null && data.adc_max !== null) {
       els.adcRange.textContent = data.adc_min + ' - ' + data.adc_max;
@@ -383,7 +493,7 @@
   }
 
   function handleReading(payload) {
-    var result = parseReading(payload);
+    var result = parseReading(payload, config.calibration);
     if (!result.ok) {
       showError('收到無法解析的資料：' + result.error);
       return;
@@ -400,6 +510,8 @@
       timestamp: new Date(lastReceivedAt).toISOString(),
       vpp: result.data.vpp,
       offset: result.data.offset,
+      output_kv: result.data.output_kv,
+      calibrationInRange: result.data.calibrationInRange,
       adc_min: result.data.adc_min,
       adc_max: result.data.adc_max
     });
@@ -543,6 +655,11 @@
   function init() {
     els.vpp = $('vpp');
     els.offset = $('offset');
+    els.outputKv = $('output-kv');
+    els.cardKv = $('card-kv');
+    els.calibrationWarning = $('calibration-warning');
+    els.calibrationNote = $('calibration-note');
+    els.kvStats = $('kv-stats');
     els.chart = $('chart');
     els.statusBadge = $('status-badge');
     els.statusText = $('status-text');
@@ -560,6 +677,14 @@
     els.statVppMax = $('stat-vpp-max');
 
     loadSettings();
+    if (els.calibrationNote) {
+      var c = config.calibration;
+      els.calibrationNote.textContent =
+        '換算公式：output (kV) = ' + c.slopeKvPerV + ' × Offset (V) ' +
+        (c.interceptKv < 0 ? '− ' + Math.abs(c.interceptKv) : '+ ' + c.interceptKv) +
+        '（13 筆校正，R² = ' + c.rSquared + '，RMSE ≈ ' + c.rmseKv + ' kV；' +
+        '有效範圍 Offset ' + c.validOffsetMinV + '–' + c.validOffsetMaxV + ' V）';
+    }
     els.brokerInput.value = config.brokerUrl;
     els.topicInput.value = config.topic;
     els.topicDisplay.textContent = config.topic;

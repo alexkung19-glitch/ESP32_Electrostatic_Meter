@@ -216,6 +216,52 @@ button[aria-pressed="true"] {
 .offset-color { color: #059669; }
 .adc-color { color: #4b5563; font-size: 1.8rem; }
 
+/* 靜電輸出 kV 卡片（主要量測結果，較醒目） */
+.kv-card {
+  background: #fffbeb;
+  border: 2px solid #f59e0b;
+  text-align: center;
+}
+
+.kv-card .card-label {
+  font-size: 1rem;
+  color: #92400e;
+}
+
+.kv-color {
+  color: #b45309;
+  font-size: 3.2rem;
+}
+
+.kv-card.out-of-range {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.calibration-warning {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.calibration-warning[hidden] {
+  display: none;
+}
+
+.kv-stats {
+  margin-top: 8px;
+  font-size: 0.88rem;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+.calibration-note {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: #9ca3af;
+}
+
 /* ADC 視覺化進度條 */
 .adc-bar-bg {
   width: 100%;

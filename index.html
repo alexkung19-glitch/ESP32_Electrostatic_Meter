@@ -42,6 +42,23 @@
     <p id="stale-warning" class="message warning" role="status" hidden></p>
 
     <div class="grid">
+      <!-- 靜電輸出 kV（由 Offset 以校正公式換算，或韌體直接提供 output_kv） -->
+      <div class="card full-width kv-card" id="card-kv">
+        <div class="card-label">靜電輸出 (Output)</div>
+        <div>
+          <span class="card-value kv-color" id="output-kv">--</span>
+          <span class="card-unit">kV</span>
+        </div>
+        <p id="calibration-warning" class="calibration-warning" role="status" hidden>
+          超出校正範圍，僅供參考（外推值）
+        </p>
+        <p class="kv-stats" id="kv-stats">平均 -- kV · 最大 -- kV</p>
+        <p class="calibration-note" id="calibration-note">
+          換算公式：output (kV) = 1.2727 × Offset (V) − 0.1071
+          （13 筆校正，R² = 0.9127，RMSE ≈ 0.183 kV；有效範圍 Offset 0.91–2.51 V）
+        </p>
+      </div>
+
       <!-- 峰對峰電壓 Vpp -->
       <div class="card" id="card-vpp">
         <div class="card-label">峰對峰電壓 (Vpp)</div>

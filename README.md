@@ -99,15 +99,23 @@ python3 -m http.server 8000
 韌體每 500 ms publish 一筆 JSON 到 `iot/electrostatic/field`：
 
 ```json
-{ "vpp": 1.234, "offset": 1.650, "adc_min": 1200, "adc_max": 2700 }
+{ "vpp": 1.234, "offset": 1.650, "output_kv": 1.993, "adc_min": 1200, "adc_max": 2700 }
 ```
 
 | 欄位 | 型別 | 說明 |
 | --- | --- | --- |
 | `vpp` | number | 峰對峰電壓（V），由取樣窗內 ADC 最大/最小值換算 |
 | `offset` | number | 直流偏移（V），取樣窗平均電壓（sum/count × 3.3/4096） |
+| `output_kv` | number | 靜電輸出（kV），校正換算 `1.2727 × offset − 0.1071`；韌體未提供時網頁自動由 offset 換算 |
 | `adc_min` | int | 取樣窗內 ADC 最小值（0–4095） |
 | `adc_max` | int | 取樣窗內 ADC 最大值（0–4095） |
+
+校正公式來自 13 筆 TL071a 數據（R²=0.9127，RMSE≈0.183 kV，
+有效範圍 Offset 0.91–2.51 V，見 `thesis/docs/calibration-analysis.md`）。
+係數在網頁 `assets/js/config.js` 的 `calibration` 與兩支韌體
+（`firmware/esp32_afg_monitor/`、`thesis/firmware/1016d-mqtt-oled-monitor/`）
+的校正常數，更新時三處必須同步。Offset 超出校正範圍時，
+換算值仍顯示但標示「超出校正範圍，僅供參考」（外推）。
 
 網頁端對異常資料做安全處理：NaN / 非數字欄位會被忽略、
 ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
@@ -117,11 +125,13 @@ ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
 ## 網頁功能
 
 - 連線 / 斷線按鈕，可編輯 broker（`ws://` 或 `wss://`）與 topic，設定存 `localStorage`。
-- **示範模式**：無硬體時產生模擬波形資料，格式與真實韌體一致。
+- **靜電輸出 kV 卡片**：顯示校正換算值（公式、R²/RMSE、有效範圍註明於卡片下方），
+  超出校正範圍標示外推警告，卡片下方有 kV 平均 / 最大。
+- **示範模式**：無硬體時產生模擬波形資料，格式與真實韌體一致（含 kV 換算）。
 - 歷史趨勢圖（canvas 自繪，無外部圖表庫）：Vpp 與 Offset 兩條線。
-- 統計：已接收封包數、Vpp 平均 / 最大。
+- 統計：已接收封包數、Vpp 平均 / 最大、kV 平均 / 最大。
 - 資料逾時提示：超過 5 秒未收到新資料顯示警告（可在 `config.js` 調整）。
-- 匯出 CSV：把目前保留的歷史資料下載成 CSV。
+- 匯出 CSV：把目前保留的歷史資料下載成 CSV（含 `output_kv` 欄位）。
 - 錯誤與警告直接顯示在頁面上，不只寫在 console。
 
 ## 碩士論文：ESP32 靜電計
@@ -131,7 +141,7 @@ ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
 
 - 系統架構與版本演進（舊版 → 1016a OLED 版 → 1016d OLED + MQTT TLS 版）
 - 論文版韌體原始碼（已去敏，Wi-Fi 帳密改由 `config.h` 提供）
-- TL071 校正數據（CSV）與校正分析（Offset → Output kV 線性關係）
+- TL071 校正數據（CSV）與校正分析（Offset → Output kV 線性關係，換算已實作於網頁與韌體）
 - SolidWorks 外殼版本紀錄與待補事項
 
 ## 測試

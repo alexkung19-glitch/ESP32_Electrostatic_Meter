@@ -34,11 +34,16 @@
   （注意：此處 Offset 是取樣平均電壓，不是波形中點），並記錄 `adc_min` / `adc_max`。
 - **本地顯示**：OLED SSD1306（I2C 位址 0x3C，SDA=GPIO21、SCL=GPIO22）。
 - **遠端監控**：MQTT TLS（8883）publish JSON
-  `{"vpp":…,"offset":…,"adc_min":…,"adc_max":…}` 到 `iot/electrostatic/field`，
+  `{"vpp":…,"offset":…,"output_kv":…,"adc_min":…,"adc_max":…}` 到 `iot/electrostatic/field`，
   網頁端以 MQTT over WSS（8084）訂閱同一 topic 顯示。
 - **校正**：Offset（V）與輸出（kV）之間已有 13 筆校正數據與線性關係，
-  見 [`docs/calibration-analysis.md`](docs/calibration-analysis.md)；
-  但 kV 換算**尚未寫入韌體或網頁**（見「目前缺口」）。
+  見 [`docs/calibration-analysis.md`](docs/calibration-analysis.md)。
+  kV 換算**已實作**：公式 `Output(kV) = 1.2727 × Offset(V) − 0.1071`
+  （R²=0.9127，RMSE≈0.183 kV，有效範圍 Offset 0.91–2.51 V）寫入
+  網頁（`assets/js/config.js` 的 `calibration`）、一般版韌體
+  （`firmware/esp32_afg_monitor/`）與論文版 1016d（payload 新增
+  `output_kv`、OLED 顯示 kV）；超出校正範圍時網頁/OLED/Serial 會標示外推。
+  更新係數時三處必須同步。1016a 與舊版為歷史版本，未加入換算。
 
 ## 版本演進
 
@@ -83,9 +88,11 @@
 ## 目前缺口與下一步建議
 
 ### 量測與校正
-- [ ] **kV 換算未實作**：校正公式 `Output(kV) ≈ 1.2727 × Offset(V) − 0.1071`
-      尚未寫入韌體 OLED 或網頁；建議先在網頁加顯示欄位（保留原始 V 值），
-      並標示適用範圍（Offset 約 0.91–2.51 V，勿外推）。
+- [x] **kV 換算已實作**：校正公式 `Output(kV) = 1.2727 × Offset(V) − 0.1071`
+      已寫入網頁（kV 卡片、統計、CSV）、一般版韌體與 1016d（payload
+      `output_kv`、OLED、Serial），保留原始 V 值並標示適用範圍
+      （Offset 0.91–2.51 V，超出標示外推僅供參考）。
+      係數位置：網頁 `assets/js/config.js`、兩支韌體的校正常數，更新時三處同步。
 - [ ] **校正實驗補強**：目前 n=13、無重複量測、無距離/溫濕度/感測條件紀錄；
       建議依 `docs/calibration-analysis.md` 的實驗設計補做重複量測與不確定度分析。
 - [ ] **ADC 非線性校正**：ESP32 ADC 本身有非線性與個體差異，

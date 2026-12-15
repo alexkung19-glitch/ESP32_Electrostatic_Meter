@@ -25,7 +25,25 @@
     demoIntervalMs: 500,
 
     // localStorage 儲存使用者設定的 key
-    storageKey: 'esp32-afg-monitor-settings'
+    storageKey: 'esp32-afg-monitor-settings',
+
+    // 靜電輸出校正：output_kv = slopeKvPerV * offset_v + interceptKv
+    // 來源：thesis/data/tl071a-offset-output.csv 的 13 筆 TL071a 數據
+    // 線性迴歸（分析見 thesis/docs/calibration-analysis.md）。
+    // 有效校正範圍為 offset 0.91-2.51 V；超出範圍的換算值屬外推，
+    // 網頁會標示「超出校正範圍，僅供參考」。
+    // 更新校正係數時，必須同步修改三處：
+    //   1. 本檔 calibration
+    //   2. firmware/esp32_afg_monitor/esp32_afg_monitor.ino 的校正常數
+    //   3. thesis/firmware/1016d-mqtt-oled-monitor/1016d.ino 的校正常數
+    calibration: {
+      slopeKvPerV: 1.2727,
+      interceptKv: -0.1071,
+      validOffsetMinV: 0.91,
+      validOffsetMaxV: 2.51,
+      rSquared: 0.9127,
+      rmseKv: 0.183
+    }
   };
 
   root.ESP32_AFG_CONFIG = config;
