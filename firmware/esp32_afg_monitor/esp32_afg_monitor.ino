@@ -1,5 +1,5 @@
 /*
- * ESP32 AFG Monitor 韌體
+ * ESP32 靜電計韌體（一般版，無 OLED）
  *
  * 功能：週期取樣 ADC，計算一段取樣窗內的 adc_min / adc_max，
  *       換算 vpp（峰對峰電壓）與 offset（取樣平均電壓），
@@ -25,7 +25,11 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 
+#if __has_include("config.h")
 #include "config.h"
+#else
+#error "找不到 config.h：請複製同目錄 config.example.h 為 config.h 並填入 Wi-Fi 帳密後再編譯"
+#endif
 
 // ---- 可調整常數 -----------------------------------------------------------
 #ifndef MQTT_HOST
@@ -39,7 +43,7 @@
 #endif
 
 static const int ADC_PIN = 36;                 // ADC 輸入腳位（GPIO36 / VP）
-static const int SAMPLE_COUNT = 1000;          // 每個取樣窗的取樣點數
+static const int SAMPLE_COUNT = 1000;          // 每個取樣窗的取樣點數（連續取樣，窗長約數十 ms，視 ADC 速度）
 static const unsigned long PUBLISH_INTERVAL_MS = 500;  // 發布間隔
 static const float ADC_VREF = 3.3f;            // ADC 滿刻度電壓（校正常數）
 static const float ADC_FULL_SCALE = 4096.0f;   // 12-bit（4096 階，與論文版韌體一致）
@@ -70,7 +74,8 @@ unsigned long lastMqttAttemptAt = 0;
 void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   unsigned long now = millis();
-  if (now - lastWifiAttemptAt < 5000) return;  // 每 5 秒重試，避免阻塞迴圈
+  // 每 15 秒才重新發起連線：太頻繁呼叫 WiFi.begin 會打斷正在進行的連線協商
+  if (lastWifiAttemptAt != 0 && now - lastWifiAttemptAt < 15000) return;
   lastWifiAttemptAt = now;
 
   Serial.printf("[WiFi] 連線到 %s ...\n", WIFI_SSID);
@@ -97,7 +102,7 @@ void connectMqtt() {
 void sampleAndPublish() {
   int adcMin = 4095;
   int adcMax = 0;
-  long adcSum = 0;
+  uint32_t adcSum = 0;  // 最大 1000*4095=4,095,000，32-bit 不溢位
   for (int i = 0; i < SAMPLE_COUNT; i++) {
     int value = analogRead(ADC_PIN);
     if (value < adcMin) adcMin = value;
@@ -130,10 +135,14 @@ void sampleAndPublish() {
 void setup() {
   Serial.begin(115200);
   delay(100);
-  Serial.println("\nESP32 AFG Monitor 啟動");
+  Serial.println("\nESP32 Electrostatic Meter 啟動");
 
   analogReadResolution(12);                    // 12-bit（0-4095）
   analogSetPinAttenuation(ADC_PIN, ADC_11db);  // 量程約 0-3.3V
+
+  if (String(WIFI_SSID) == "your-wifi-ssid") {
+    Serial.println("[警告] config.h 仍是範本佔位符，請填入真實 Wi-Fi 帳密");
+  }
 
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   connectWifi();

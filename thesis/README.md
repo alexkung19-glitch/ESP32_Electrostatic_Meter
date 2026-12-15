@@ -26,7 +26,7 @@
                                                     ▼                  ▼ topic: iot/electrostatic/field
                                               OLED SSD1306        ┌──────────────┐  WSS 8084  ┌────────────┐
                                               本地顯示             │ MQTT Broker  │ ─────────▶ │ 網頁即時監控 │
-                                              Vpp / Offset / ADC  └──────────────┘            │ ../index.html│
+                                              kV / Vpp / Offset / ADC └────────────┘            │ ../index.html│
                                                                                               └────────────┘
 ```
 
@@ -53,7 +53,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | 舊版 Electrostatic Meter | 2026-09-11 | `firmware/legacy-electrostatic-meter/` | GPIO34 | Wi-Fi + MQTT TLS、平均取樣 10 點、控制 topic（可遠端 reboot） | `{adc, voltage, timestamp, rssi, mac}` | ✗ |
 | 1016a | 2026-10-16 | `firmware/1016a-oled-monitor/` | GPIO36 | OLED 本地顯示、200 ms 取樣窗算 Vpp/Offset、無網路 | —（無 MQTT） | — |
-| 1016d | 2026-11-13 | `firmware/1016d-mqtt-oled-monitor/` | GPIO36 | 1016a + Wi-Fi + MQTT TLS 8883、隨機 client ID、重連處理 | `{vpp, offset, adc_min, adc_max}` | ✓ |
+| 1016d | 2026-11-13 | `firmware/1016d-mqtt-oled-monitor/` | GPIO36 | 1016a + Wi-Fi + MQTT TLS 8883、隨機 client ID、重連處理、kV 換算（後加） | `{vpp, offset, output_kv, adc_min, adc_max}` | ✓ |
 | 外殼 case → case02 | 2026-11-03 ~ 11-06 | `hardware/case/`（僅說明） | — | SolidWorks 外殼三個版本 | — | — |
 | TL071 校正數據 | 2026-12-03 | `data/`、`docs/` | — | 13 筆 Offset vs Output 校正與分析 | — | — |
 
@@ -117,6 +117,7 @@
 ## 相關文件
 
 - 校正分析：[`docs/calibration-analysis.md`](docs/calibration-analysis.md)
+- 最後檢查報告：[`docs/final-check.md`](docs/final-check.md)
 - 校正原始數據：[`data/tl071a-offset-output.csv`](data/tl071a-offset-output.csv)
 - 外殼說明：[`hardware/case/README.md`](hardware/case/README.md)
 - 網頁與一般版韌體：[repo 根目錄 README](../README.md)

@@ -75,9 +75,20 @@ test('parseReading：adc_min > adc_max 自動互換', () => {
   assert.ok(r.warnings.some((w) => w.includes('互換')));
 });
 
-test('parseReading：vpp 負值 clamp 到 0', () => {
-  const r = parseReading({ vpp: -1 });
-  assert.equal(r.data.vpp, 0);
+test('parseReading：vpp 超出合理範圍忽略該欄位（不 clamp 成假值）', () => {
+  const neg = parseReading({ vpp: -1, offset: 1.65 });
+  assert.equal(neg.data.vpp, null);
+  assert.ok(neg.warnings.some((w) => w.includes('vpp')));
+
+  const huge = parseReading({ vpp: 9999, offset: 9999, output_kv: 9999, adc_max: 100 });
+  assert.equal(huge.data.vpp, null);
+  assert.equal(huge.data.offset, null);
+  assert.equal(huge.data.output_kv, null); // offset 無效，無法換算
+  assert.equal(huge.data.adc_max, 100);
+
+  // output_kv 異常大值被忽略後，改由有效 offset 換算
+  const fallback = parseReading({ offset: 1.51, output_kv: 9999 });
+  assert.ok(Math.abs(fallback.data.output_kv - 1.815) < 0.001);
 });
 
 test('clamp', () => {
@@ -91,6 +102,7 @@ test('validateBrokerUrl / validateTopic', () => {
   assert.equal(validateBrokerUrl('wss://broker.emqx.io:8084/mqtt').ok, true);
   assert.equal(validateBrokerUrl('ws://localhost:8083/mqtt').ok, true);
   assert.equal(validateBrokerUrl('mqtt://broker.emqx.io:1883').ok, false);
+  assert.equal(validateBrokerUrl('wss://user:pass@broker.example.com/mqtt').ok, false);
   assert.equal(validateBrokerUrl('').ok, false);
   assert.equal(validateBrokerUrl('not a url').ok, false);
 
@@ -98,6 +110,8 @@ test('validateBrokerUrl / validateTopic', () => {
   assert.equal(validateTopic('').ok, false);
   assert.equal(validateTopic('a b').ok, false);
   assert.equal(validateTopic('iot/#').ok, false);
+  assert.equal(validateTopic('iot/+/field').ok, false);
+  assert.equal(validateTopic('iot/\u0001field').ok, false);
 });
 
 test('computeStats', () => {
@@ -237,4 +251,14 @@ test('config.js calibration 與預設係數一致', () => {
   const config = require('../assets/js/config.js');
   const { DEFAULT_CALIBRATION } = require('../assets/js/app.js');
   assert.deepEqual(config.calibration, DEFAULT_CALIBRATION);
+});
+
+test('readingsToCsv：跳脫與公式注入防護', () => {
+  const csv = readingsToCsv([
+    { timestamp: '=2+5', vpp: 1, offset: -1.5, output_kv: null, adc_min: null, adc_max: null },
+    { timestamp: 'a,"b"', vpp: null, offset: null, output_kv: null, adc_min: null, adc_max: null }
+  ]);
+  const lines = csv.trimEnd().split('\n');
+  assert.equal(lines[1], "'=2+5,1,-1.5,,,"); // 字串公式加前綴；負數照常
+  assert.equal(lines[2], '"a,""b""",,,,,');
 });

@@ -1,5 +1,5 @@
 /**
- * ESP32 AFG Monitor 預設設定
+ * ESP32 靜電計預設設定
  *
  * 直接修改這裡的預設值即可；使用者在網頁上改的 broker / topic
  * 會存在瀏覽器 localStorage，優先於這裡的預設值。
@@ -9,7 +9,7 @@
   'use strict';
 
   var config = {
-    // MQTT over WebSocket（瀏覽器用）。韌體端走 TCP 1883，見 firmware/。
+    // MQTT over WebSocket（瀏覽器用）。一般版韌體走 TCP 1883、論文版 1016d 走 TLS 8883。
     brokerUrl: 'wss://broker.emqx.io:8084/mqtt',
     topic: 'iot/electrostatic/field',
     clientIdPrefix: 'web-afg-viewer-',

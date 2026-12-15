@@ -11,7 +11,11 @@
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include "SSD1306Wire.h" // ESP8266 and ESP32 OLED driver for SSD1306 displays
+#if __has_include("config.h")
 #include "config.h"  // Wi-Fi 設定（由 config.example.h 複製，勿提交 config.h）
+#else
+#error "找不到 config.h：請複製同目錄 config.example.h 為 config.h 並填入 Wi-Fi 帳密後再編譯"
+#endif
 
 // OLED I2C 腳位與位址設定
 #define OLED_ADDRESS 0x3C
@@ -47,8 +51,9 @@ const float CAL_VALID_OFFSET_MAX_V = 2.51f;
 WiFiClientSecure espClient;
 PubSubClient mqttClient(espClient);
 
-// 安全的 WiFi 連線與重連函式
-void connectWiFi() {
+// WiFi 連線函式（有逾時上限：連不上時回傳 false，讓 loop 繼續取樣與 OLED 顯示，
+// 之後由 loop 定期重試；舊版為無限等待，AP 不在時整機卡住）
+bool connectWiFi() {
   WiFi.disconnect(true);
   delay(100);
 
@@ -65,7 +70,7 @@ void connectWiFi() {
     display.setFont(ArialMT_Plain_10);
     display.setTextAlignment(TEXT_ALIGN_LEFT);
     
-    display.drawString(0, 0, "ESP32 AFG Monitor");
+    display.drawString(0, 0, "ESP32 Static Meter");
     display.drawString(0, 16, "Reconnecting WiFi...");
     display.drawString(0, 32, "SSID: " + String(WIFI_SSID));
     
@@ -81,12 +86,20 @@ void connectWiFi() {
     delay(500);
 
     retryAttempts++;
-    if (retryAttempts > 20) {
+    if (retryAttempts == 20) {
       Serial.println("\nWiFi response timeout. Resetting WiFi stack...");
       WiFi.disconnect(true);
       delay(200);
       WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-      retryAttempts = 0;
+    }
+    if (retryAttempts > 40) {  // 約 20 秒仍連不上：先放棄本次，回到 loop
+      Serial.println("\nWiFi connect timeout, will retry later.");
+      display.clear();
+      display.drawString(0, 0, "ESP32 Static Meter");
+      display.drawString(0, 16, "WiFi Failed");
+      display.drawString(0, 32, "Retrying later...");
+      display.display();
+      return false;
     }
   }
 
@@ -95,41 +108,44 @@ void connectWiFi() {
   Serial.println(WiFi.localIP());
 
   display.clear();
-  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 0, "ESP32 Static Meter");
   display.drawString(0, 16, "WiFi Connected!");
   display.drawString(0, 32, "IP:");
   display.drawString(0, 48, WiFi.localIP().toString());
   display.display();
-  
-  delay(1500); 
+
+  delay(1500);
+  return true;
 }
 
-// MQTT 連線與重連函式
+// MQTT 連線函式（每次呼叫只嘗試一次；失敗由 loop 間隔重試，
+// 避免 broker 不通時長時間卡住取樣與顯示）
 void connectMQTT() {
-  int attempts = 0;
-  while (!mqttClient.connected() && attempts < 5) {
+  static int attempts = 0;
+  if (!mqttClient.connected()) {
     attempts++;
     Serial.print("Attempting MQTT connection... (");
     Serial.print(attempts);
-    Serial.println("/5)");
+    Serial.println(")");
 
     display.clear();
     display.setFont(ArialMT_Plain_10);
     display.setTextAlignment(TEXT_ALIGN_LEFT);
-    display.drawString(0, 0, "ESP32 AFG Monitor");
+    display.drawString(0, 0, "ESP32 Static Meter");
     display.drawString(0, 16, "Connecting MQTT...");
     display.drawString(0, 32, "Broker: emqx.io");
-    display.drawString(0, 48, "Attempt: " + String(attempts) + "/5");
+    display.drawString(0, 48, "Attempt: " + String(attempts));
     display.display();
 
     // 使用硬體亂數產生唯一 Client ID，避免與其他裝置衝突被踢斷
     String clientId = String(MQTT_CLIENT_ID) + "-" + String((uint32_t)esp_random(), HEX);
 
     if (mqttClient.connect(clientId.c_str())) {
+      attempts = 0;
       Serial.println("MQTT Connected!");
       
       display.clear();
-      display.drawString(0, 0, "ESP32 AFG Monitor");
+      display.drawString(0, 0, "ESP32 Static Meter");
       display.drawString(0, 16, "MQTT Connected!");
       display.drawString(0, 32, "Topic:");
       display.drawString(0, 48, MQTT_TOPIC);
@@ -138,7 +154,6 @@ void connectMQTT() {
     } else {
       Serial.print("MQTT Connect failed, rc=");
       Serial.println(mqttClient.state());
-      delay(1500);
     }
   }
 }
@@ -146,8 +161,14 @@ void connectMQTT() {
 void setup() {
   Serial.begin(115200);
 
-  // 設定 ESP32 ADC 解析度為 12-bit (0 ~ 4095)
+  // 設定 ESP32 ADC 解析度為 12-bit (0 ~ 4095)，衰減 11dB 量程約 0-3.3V
+  // （明確設定，不依賴 core 預設值；與一般版韌體一致）
   analogReadResolution(12);
+  analogSetPinAttenuation(ANALOG_PIN, ADC_11db);
+
+  if (String(WIFI_SSID) == "YOUR_WIFI_SSID") {
+    Serial.println("[警告] config.h 仍是範本佔位符，請填入真實 Wi-Fi 帳密");
+  }
 
   // 初始化 OLED 螢幕
   display.init();
@@ -156,40 +177,53 @@ void setup() {
 
   // 顯示開機畫面
   display.clear();
-  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 0, "ESP32 Static Meter");
   display.drawString(0, 16, "Initializing...");
   display.display();
   delay(1000);
 
-  // 1. 執行 WiFi 連線
-  connectWiFi();
+  // 1. 執行 WiFi 連線（失敗不卡住，loop 會定期重試）
+  bool wifiOk = connectWiFi();
 
   // 2. 設定 MQTT TLS 加密連線
+  // 警告：setInsecure() 只加密、不驗證 broker 憑證身分，有中間人攻擊風險；
+  // 正式版應改用 espClient.setCACert() 載入 CA 憑證驗證。
   espClient.setInsecure();
   mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
 
   // 3. 執行 MQTT 連線
-  connectMQTT();
+  if (wifiOk) {
+    connectMQTT();
+  }
 }
 
 void loop() {
-  // 1. 檢查 Wi-Fi 狀態，若斷線則進行安全重連
-  if (WiFi.status() != WL_CONNECTED) {
+  // 1. 檢查 Wi-Fi 狀態；斷線時每 15 秒重試一次，其餘時間照常取樣顯示
+  // 首次進 loop 時以當下時間起算，避免 setup 剛失敗就立刻再卡 20 秒重連
+  static unsigned long lastWifiRetryAt = millis();
+  static unsigned long lastMqttRetryAt = 0;
+  if (WiFi.status() != WL_CONNECTED &&
+      millis() - lastWifiRetryAt >= 15000) {
+    lastWifiRetryAt = millis();
     Serial.println("\nWiFi Disconnected! Initializing reconnection...");
     connectWiFi();
   }
 
-  // 2. 檢查 MQTT 狀態，若斷線則進行重連
-  if (!mqttClient.connected()) {
+  // 2. 檢查 MQTT 狀態；斷線時每 5 秒重試一次（Wi-Fi 通了才試）
+  if (WiFi.status() == WL_CONNECTED && !mqttClient.connected() &&
+      millis() - lastMqttRetryAt >= 5000) {
+    lastMqttRetryAt = millis();
     connectMQTT();
   }
-  mqttClient.loop();
+  if (mqttClient.connected()) {
+    mqttClient.loop();
+  }
 
   // 3. 連續取樣 200 ms
   unsigned long startTime = millis();
   int maxVal = 0;
   int minVal = 4095;
-  long sumVal = 0;
+  uint32_t sumVal = 0;  // 200ms/500us 約 400 點，最大約 400*4095=1.64M，32-bit 不溢位
   int sampleCount = 0;
 
   while (millis() - startTime < 200) {
@@ -220,14 +254,16 @@ void loop() {
   // 5. 組裝並發送 JSON 封包給 index.html 網頁接收
   if (mqttClient.connected()) {
     String payload = "{";
-    payload += "\"vpp\":" + String(vpp, 2) + ",";
-    payload += "\"offset\":" + String(offsetVoltage, 2) + ",";
+    payload += "\"vpp\":" + String(vpp, 3) + ",";
+    payload += "\"offset\":" + String(offsetVoltage, 3) + ",";
     payload += "\"output_kv\":" + String(outputKv, 3) + ",";
     payload += "\"adc_min\":" + String(minVal) + ",";
     payload += "\"adc_max\":" + String(maxVal);
     payload += "}";
 
-    mqttClient.publish(MQTT_TOPIC, payload.c_str());
+    if (!mqttClient.publish(MQTT_TOPIC, payload.c_str())) {
+      Serial.println("[MQTT] publish 失敗（連線可能已中斷，將於下個週期重連）");
+    }
   }
 
   // 6. 輸出至 Serial Monitor
@@ -252,7 +288,7 @@ void loop() {
   display.setFont(ArialMT_Plain_10);
   display.setTextAlignment(TEXT_ALIGN_LEFT);
 
-  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 0, "ESP32 Static Meter");
   display.drawString(0, 13, "Output: " + String(outputKv, 2) + " kV" +
                                 (calibrationInRange ? "" : " *"));
   display.drawString(0, 26, "Vpp:    " + String(vpp, 2) + " V");

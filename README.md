@@ -1,13 +1,13 @@
 # ESP32 靜電計
 
-用 ESP32 量測訊號（例如 AFG 函數產生器輸出）的峰對峰電壓（Vpp）與直流偏移（Offset），
-透過 MQTT 即時顯示在網頁上。網頁是純靜態檔案，可直接放在 GitHub Pages；
+碩士論文專案：以 TL071 前端 + ESP32 ADC 量測靜電輸出，計算峰對峰電壓（Vpp）、
+直流偏移（Offset）並以校正公式換算靜電輸出（kV），透過 MQTT 即時顯示在網頁上。網頁是純靜態檔案，可直接放在 GitHub Pages；
 韌體是 Arduino sketch，兩邊透過同一個 MQTT broker / topic 溝通。
 
 ## 架構
 
 ```text
-訊號源 (AFG 等)                MQTT Broker                     瀏覽器
+感測前端 (TL071)                MQTT Broker                     瀏覽器
   │ 0-3.3V                        broker.emqx.io                 index.html
   ▼                               ┌─────────────┐               ┌──────────────┐
 ┌─────────┐  Wi-Fi + MQTT (TCP)   │  topic:     │  MQTT over    │ MQTT.js      │
@@ -96,7 +96,8 @@ python3 -m http.server 8000
 
 ## MQTT 資料格式
 
-韌體每 500 ms publish 一筆 JSON 到 `iot/electrostatic/field`：
+一般版韌體每 500 ms、論文版 1016d 約每 1 秒（200 ms 取樣窗 + 800 ms 間隔）
+publish 一筆 JSON 到 `iot/electrostatic/field`：
 
 ```json
 { "vpp": 1.234, "offset": 1.650, "output_kv": 1.993, "adc_min": 1200, "adc_max": 2700 }
@@ -117,8 +118,8 @@ python3 -m http.server 8000
 的校正常數，更新時三處必須同步。Offset 超出校正範圍時，
 換算值仍顯示但標示「超出校正範圍，僅供參考」（外推）。
 
-網頁端對異常資料做安全處理：NaN / 非數字欄位會被忽略、
-ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
+網頁端對異常資料做安全處理：NaN / 非數字 / 超出合理範圍的欄位會被忽略
+（不 clamp 成假值）、ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
 並在頁面上顯示警告訊息。欄位可缺漏（顯示為 `--`），
 但至少要有一個有效欄位。
 
@@ -127,7 +128,8 @@ ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
 - 連線 / 斷線按鈕，可編輯 broker（`ws://` 或 `wss://`）與 topic，設定存 `localStorage`。
 - **靜電輸出 kV 卡片**：顯示校正換算值（公式、R²/RMSE、有效範圍註明於卡片下方），
   超出校正範圍標示外推警告，卡片下方有 kV 平均 / 最大。
-- **示範模式**：無硬體時產生模擬波形資料，格式與真實韌體一致（含 kV 換算）。
+- **示範模式**：無硬體時產生模擬波形資料，格式與真實韌體一致（含 kV 換算）；
+  切換示範/真實連線時會清空歷史，避免模擬資料混入統計與 CSV。
 - 歷史趨勢圖（canvas 自繪，無外部圖表庫）：Vpp 與 Offset 兩條線。
 - 統計：已接收封包數、Vpp 平均 / 最大、kV 平均 / 最大。
 - 資料逾時提示：超過 5 秒未收到新資料顯示警告（可在 `config.js` 調整）。

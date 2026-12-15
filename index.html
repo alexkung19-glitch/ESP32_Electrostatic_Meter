@@ -13,7 +13,7 @@
   <main class="container">
     <div class="header">
       <h1>ESP32 靜電計</h1>
-      <div id="status-badge" class="status-badge">
+      <div id="status-badge" class="status-badge" role="status" aria-live="polite">
         <span class="dot"></span>
         <span id="status-text">連線中...</span>
       </div>
@@ -22,12 +22,12 @@
     <section class="controls" aria-label="連線設定">
       <div class="field">
         <label for="broker-input">Broker（WebSocket URL）</label>
-        <input id="broker-input" type="url" spellcheck="false"
+        <input id="broker-input" type="url" spellcheck="false" autocomplete="off"
                placeholder="wss://broker.emqx.io:8084/mqtt">
       </div>
       <div class="field">
         <label for="topic-input">訂閱主題（Topic）</label>
-        <input id="topic-input" type="text" spellcheck="false"
+        <input id="topic-input" type="text" spellcheck="false" autocomplete="off"
                placeholder="iot/electrostatic/field">
       </div>
       <div class="button-row">
@@ -96,7 +96,7 @@
 
     <section class="chart-wrap" aria-label="歷史趨勢">
       <div class="card-label">歷史趨勢（Vpp / Offset）</div>
-      <canvas id="chart" height="180"></canvas>
+      <canvas id="chart" height="180" role="img" aria-label="Vpp 與 Offset 歷史趨勢圖"></canvas>
     </section>
 
     <section class="stats" aria-label="統計">

@@ -1,5 +1,5 @@
 /**
- * ESP32 AFG Monitor 前端邏輯
+ * ESP32 靜電計前端邏輯
  *
  * 資料格式（與原版相容，韌體 publish 的 JSON）：
  *   { "vpp": 1.23, "offset": 1.65, "output_kv": 1.995,
@@ -131,9 +131,11 @@
       var vpp = toFiniteNumber(raw.vpp);
       if (vpp === null) {
         warnings.push('vpp 不是有效數字，已忽略');
+      } else if (vpp < VPP_MIN || vpp > VPP_MAX) {
+        // 超出合理範圍視為異常資料：忽略該欄位，不 clamp 成看似真實的假值
+        warnings.push('vpp 超出合理範圍（' + VPP_MIN + '-' + VPP_MAX + ' V），已忽略');
       } else {
-        data.vpp = clamp(vpp, VPP_MIN, VPP_MAX);
-        if (data.vpp !== vpp) warnings.push('vpp 超出合理範圍，已修正為 ' + data.vpp);
+        data.vpp = vpp;
       }
     }
 
@@ -141,9 +143,10 @@
       var offset = toFiniteNumber(raw.offset);
       if (offset === null) {
         warnings.push('offset 不是有效數字，已忽略');
+      } else if (offset < OFFSET_MIN || offset > OFFSET_MAX) {
+        warnings.push('offset 超出合理範圍（' + OFFSET_MIN + '-' + OFFSET_MAX + ' V），已忽略');
       } else {
-        data.offset = clamp(offset, OFFSET_MIN, OFFSET_MAX);
-        if (data.offset !== offset) warnings.push('offset 超出合理範圍，已修正為 ' + data.offset);
+        data.offset = offset;
       }
     }
 
@@ -152,11 +155,10 @@
       var outputKv = toFiniteNumber(raw.output_kv);
       if (outputKv === null) {
         warnings.push('output_kv 不是有效數字，已忽略');
+      } else if (outputKv < OUTPUT_KV_MIN || outputKv > OUTPUT_KV_MAX) {
+        warnings.push('output_kv 超出合理範圍，已忽略（改由 offset 換算）');
       } else {
-        data.output_kv = clamp(outputKv, OUTPUT_KV_MIN, OUTPUT_KV_MAX);
-        if (data.output_kv !== outputKv) {
-          warnings.push('output_kv 超出合理範圍，已修正為 ' + data.output_kv);
-        }
+        data.output_kv = outputKv;
       }
     }
     if (data.output_kv === null && data.offset !== null) {
@@ -205,6 +207,10 @@
     if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
       return { ok: false, error: 'Broker URL 必須以 ws:// 或 wss:// 開頭（瀏覽器只能用 WebSocket）' };
     }
+    if (parsed.username || parsed.password) {
+      // 設定會存進 localStorage，避免把帳密明文留在瀏覽器
+      return { ok: false, error: 'Broker URL 不可包含帳號密碼（設定會存入瀏覽器）' };
+    }
     return { ok: true, value: value };
   }
 
@@ -212,7 +218,7 @@
     var value = typeof topic === 'string' ? topic.trim() : '';
     if (!value) return { ok: false, error: 'Topic 不可空白' };
     if (value.length > 256) return { ok: false, error: 'Topic 太長（上限 256 字元）' };
-    if (/[\s#]/.test(value)) return { ok: false, error: 'Topic 不可包含空白或 # 萬用字元' };
+    if (/[\s#+\u0000-\u001f\u007f]/.test(value)) return { ok: false, error: 'Topic 不可包含空白、控制字元或 # / + 萬用字元' };
     return { ok: true, value: value };
   }
 
@@ -245,6 +251,9 @@
   function csvCell(value) {
     if (value === null || value === undefined) return '';
     var s = String(value);
+    // 防 CSV 公式注入：字串欄位以 = + - @ 或 tab/CR 開頭時加前綴單引號，
+    // 避免試算表軟體把外部資料當公式執行（數字型別不處理，負數照常輸出）
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
@@ -331,6 +340,7 @@
   var lastReceivedAt = null;
   var connectedSince = null;
   var packetCount = 0;
+  var monitoring = false; // 是否處於連線/示範中（手動斷線後不顯示逾時警告）
 
   function loadSettings() {
     try {
@@ -528,6 +538,10 @@
   function updateStaleWarning() {
     var now = Date.now();
     var stale = false;
+    if (!monitoring) {
+      if (els.staleWarning) els.staleWarning.hidden = true;
+      return;
+    }
     if (lastReceivedAt !== null) {
       stale = isStale(lastReceivedAt, now, config.staleAfterMs);
     } else if (connectedSince !== null) {
@@ -563,22 +577,36 @@
       old.end(true);
     }
     connectedSince = null;
+    monitoring = false;
+  }
+
+  // 切換資料來源（真實連線 / 示範模式 / 新 topic）時清空歷史，
+  // 避免示範資料與真實量測混在同一份統計與 CSV 匯出中
+  function resetHistory() {
+    history = [];
+    packetCount = 0;
+    lastReceivedAt = null;
+    renderStats();
+    drawChart();
   }
 
   function connect() {
-    stopDemo();
     if (!readSettingsFromInputs()) return;
+    stopDemo();
     if (typeof root.mqtt === 'undefined') {
       showError('MQTT.js 函式庫載入失敗，請檢查網路後重新整理頁面。');
       setStatus('disconnected', '函式庫未載入');
       return;
     }
     disconnect();
+    resetHistory();
+    monitoring = true;
     setStatus('', '連線中...');
     showError('');
 
     var current = root.mqtt.connect(config.brokerUrl, {
-      clientId: config.clientIdPrefix + Math.random().toString(16).substring(2, 8),
+      clientId: config.clientIdPrefix + Date.now().toString(16) + '-' +
+        Math.random().toString(16).substring(2, 10),
       clean: true,
       reconnectPeriod: config.reconnectPeriodMs
     });
@@ -614,6 +642,8 @@
 
   function startDemo() {
     disconnect();
+    resetHistory();
+    monitoring = true;
     setStatus('connected', '示範模式');
     connectedSince = Date.now();
     showError('');
@@ -645,7 +675,8 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'esp32-afg-' + new Date().toISOString().replace(/[:.]/g, '-') + '.csv';
+    a.download = 'esp32-electrostatic-meter-' +
+      new Date().toISOString().replace(/[:.]/g, '-') + '.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -700,7 +731,9 @@
       if (demoTimer !== null) {
         stopDemo();
         connectedSince = null;
+        monitoring = false;
         setStatus('disconnected', '已停止示範');
+        updateStaleWarning();
       } else {
         startDemo();
       }
