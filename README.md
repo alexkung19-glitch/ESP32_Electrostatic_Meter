@@ -1,4 +1,4 @@
-# ESP32 AFG Monitor
+# ESP32 靜電計
 
 用 ESP32 量測訊號（例如 AFG 函數產生器輸出）的峰對峰電壓（Vpp）與直流偏移（Offset），
 透過 MQTT 即時顯示在網頁上。網頁是純靜態檔案，可直接放在 GitHub Pages；
