@@ -14,3 +14,12 @@ node_modules/
 /*.csv
 # 論文校正數據需版控
 !thesis/data/*.csv
+
+# App 打包產物（APK / EXE 由 GitHub Actions 建置，見 app/README.md）
+app/node_modules/
+app/www/
+app/dist/
+# android/ 由 CI 的 cap add android 產生；若要版控 Android 專案，移除下一行
+app/android/
+*.apk
+*.exe

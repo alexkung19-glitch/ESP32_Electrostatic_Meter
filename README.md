@@ -178,3 +178,9 @@ node --check assets/js/config.js
   或自架 / 使用有帳號驗證的 broker。
 - Wi-Fi 帳密只放在 `config.h`（已忽略版控），不要寫進 `.ino` 或提交到 Git。
 - 網頁的 `config.js` 是公開靜態檔案，不要把任何密碼或 token 寫進去。
+
+## Android APK / Windows EXE
+
+不想只用網頁版時，同一套程式碼也可打包成 Android APK 與 Windows EXE，
+成品放在 [GitHub Releases](https://github.com/alexkung19-glitch/ESP32_Electrostatic_Meter/releases) 下載。
+打包方式（Capacitor + Electron、GitHub Actions 建置）見 [`app/README.md`](app/README.md)。
