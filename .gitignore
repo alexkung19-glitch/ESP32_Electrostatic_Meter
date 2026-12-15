@@ -1,5 +1,5 @@
 # Wi-Fi 帳密（由 config.example.h 複製而來，不要提交）
-firmware/esp32_afg_monitor/config.h
+**/config.h
 
 # 作業系統 / 編輯器
 .DS_Store
@@ -10,5 +10,7 @@ Thumbs.db
 # Node（本專案測試只用內建 runner，不需安裝套件）
 node_modules/
 
-# 匯出的資料
-*.csv
+# 匯出的資料（根目錄）
+/*.csv
+# 論文校正數據需版控
+!thesis/data/*.csv

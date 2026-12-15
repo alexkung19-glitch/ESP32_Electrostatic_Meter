@@ -1,0 +1,236 @@
+/*
+ * 論文版韌體（1016d）：OLED + Wi-Fi + MQTT over TLS (8883)
+ * 注意：此檔已去敏——原檔硬編碼的 Wi-Fi SSID / 密碼已移除，
+ * 改由同目錄 config.h 提供（範本見 config.example.h）。其餘邏輯不變。
+ */
+
+#include <WiFi.h>
+#include <Wire.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include "SSD1306Wire.h" // ESP8266 and ESP32 OLED driver for SSD1306 displays
+#include "config.h"  // Wi-Fi 設定（由 config.example.h 複製，勿提交 config.h）
+
+// OLED I2C 腳位與位址設定
+#define OLED_ADDRESS 0x3C
+#define SDA_PIN 21       // ESP32 預設 SDA 腳位
+#define SCL_PIN 22       // ESP32 預設 SCL 腳位
+
+// 類比輸入腳位 (GPIO 36 / VP)
+#define ANALOG_PIN 36 
+
+// 初始化 SSD1306Wire 物件
+SSD1306Wire display(OLED_ADDRESS, SDA_PIN, SCL_PIN);
+
+// WiFi 設置
+
+// MQTT 設置 (與 index.html 網頁端完全對應)
+const char* MQTT_SERVER = "broker.emqx.io";
+const int MQTT_PORT = 8883;                  // TLS/SSL 連接埠 (對應網頁 WSS 8084 埠)
+const char* MQTT_CLIENT_ID = "esp32-afg-meter";
+const char* MQTT_TOPIC = "iot/electrostatic/field";
+
+// 初始化 Secure Client 與 MQTT 物件
+WiFiClientSecure espClient;
+PubSubClient mqttClient(espClient);
+
+// 安全的 WiFi 連線與重連函式
+void connectWiFi() {
+  WiFi.disconnect(true);
+  delay(100);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  
+  Serial.println("\nConnecting to WiFi...");
+  int dotCount = 0;
+  int retryAttempts = 0;
+  
+  while (WiFi.status() != WL_CONNECTED) {
+    display.clear();
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    
+    display.drawString(0, 0, "ESP32 AFG Monitor");
+    display.drawString(0, 16, "Reconnecting WiFi...");
+    display.drawString(0, 32, "SSID: " + String(WIFI_SSID));
+    
+    String dots = "";
+    for (int i = 0; i <= dotCount; i++) {
+      dots += ".";
+    }
+    display.drawString(0, 48, "Status: Waiting" + dots);
+    display.display();
+
+    Serial.print(".");
+    dotCount = (dotCount + 1) % 4;
+    delay(500);
+
+    retryAttempts++;
+    if (retryAttempts > 20) {
+      Serial.println("\nWiFi response timeout. Resetting WiFi stack...");
+      WiFi.disconnect(true);
+      delay(200);
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      retryAttempts = 0;
+    }
+  }
+
+  Serial.println("\nWiFi Connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  display.clear();
+  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 16, "WiFi Connected!");
+  display.drawString(0, 32, "IP:");
+  display.drawString(0, 48, WiFi.localIP().toString());
+  display.display();
+  
+  delay(1500); 
+}
+
+// MQTT 連線與重連函式
+void connectMQTT() {
+  int attempts = 0;
+  while (!mqttClient.connected() && attempts < 5) {
+    attempts++;
+    Serial.print("Attempting MQTT connection... (");
+    Serial.print(attempts);
+    Serial.println("/5)");
+
+    display.clear();
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    display.drawString(0, 0, "ESP32 AFG Monitor");
+    display.drawString(0, 16, "Connecting MQTT...");
+    display.drawString(0, 32, "Broker: emqx.io");
+    display.drawString(0, 48, "Attempt: " + String(attempts) + "/5");
+    display.display();
+
+    // 使用硬體亂數產生唯一 Client ID，避免與其他裝置衝突被踢斷
+    String clientId = String(MQTT_CLIENT_ID) + "-" + String((uint32_t)esp_random(), HEX);
+
+    if (mqttClient.connect(clientId.c_str())) {
+      Serial.println("MQTT Connected!");
+      
+      display.clear();
+      display.drawString(0, 0, "ESP32 AFG Monitor");
+      display.drawString(0, 16, "MQTT Connected!");
+      display.drawString(0, 32, "Topic:");
+      display.drawString(0, 48, MQTT_TOPIC);
+      display.display();
+      delay(1200);
+    } else {
+      Serial.print("MQTT Connect failed, rc=");
+      Serial.println(mqttClient.state());
+      delay(1500);
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // 設定 ESP32 ADC 解析度為 12-bit (0 ~ 4095)
+  analogReadResolution(12);
+
+  // 初始化 OLED 螢幕
+  display.init();
+  // display.flipScreenVertically();
+  display.setFont(ArialMT_Plain_10);
+
+  // 顯示開機畫面
+  display.clear();
+  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 16, "Initializing...");
+  display.display();
+  delay(1000);
+
+  // 1. 執行 WiFi 連線
+  connectWiFi();
+
+  // 2. 設定 MQTT TLS 加密連線
+  espClient.setInsecure();
+  mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
+
+  // 3. 執行 MQTT 連線
+  connectMQTT();
+}
+
+void loop() {
+  // 1. 檢查 Wi-Fi 狀態，若斷線則進行安全重連
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("\nWiFi Disconnected! Initializing reconnection...");
+    connectWiFi();
+  }
+
+  // 2. 檢查 MQTT 狀態，若斷線則進行重連
+  if (!mqttClient.connected()) {
+    connectMQTT();
+  }
+  mqttClient.loop();
+
+  // 3. 連續取樣 200 ms
+  unsigned long startTime = millis();
+  int maxVal = 0;
+  int minVal = 4095;
+  long sumVal = 0;
+  int sampleCount = 0;
+
+  while (millis() - startTime < 200) {
+    int val = analogRead(ANALOG_PIN);
+    if (val > maxVal) maxVal = val;
+    if (val < minVal) minVal = val;
+    sumVal += val;
+    sampleCount++;
+    
+    delayMicroseconds(500);
+  }
+
+  // 4. 計算 Vpp 與 Offset
+  float vpp = 0.0;
+  float offsetVoltage = 0.0;
+
+  if (sampleCount > 0) {
+    vpp = (maxVal - minVal) * (3.3 / 4096.0);
+    offsetVoltage = (sumVal / (float)sampleCount) * (3.3 / 4096.0);
+  }
+
+  // 5. 組裝並發送 JSON 封包給 index.html 網頁接收
+  if (mqttClient.connected()) {
+    String payload = "{";
+    payload += "\"vpp\":" + String(vpp, 2) + ",";
+    payload += "\"offset\":" + String(offsetVoltage, 2) + ",";
+    payload += "\"adc_min\":" + String(minVal) + ",";
+    payload += "\"adc_max\":" + String(maxVal);
+    payload += "}";
+
+    mqttClient.publish(MQTT_TOPIC, payload.c_str());
+  }
+
+  // 6. 輸出至 Serial Monitor
+  Serial.print("Vpp: ");
+  Serial.print(vpp, 2);
+  Serial.print(" V | Offset: ");
+  Serial.print(offsetVoltage, 2);
+  Serial.print(" V | ADC Range: ");
+  Serial.print(minVal);
+  Serial.print(" - ");
+  Serial.println(maxVal);
+
+  // 7. 輸出至 OLED 螢幕顯示 (保留原本內容與格式)
+  display.clear();
+  display.setFont(ArialMT_Plain_10);
+  display.setTextAlignment(TEXT_ALIGN_LEFT);
+
+  display.drawString(0, 0, "ESP32 AFG Monitor");
+  display.drawString(0, 16, "Vpp:    " + String(vpp, 2) + " V");
+  display.drawString(0, 32, "Offset: " + String(offsetVoltage, 2) + " V");
+  display.drawString(0, 48, "ADC:    " + String(minVal) + " - " + String(maxVal));
+
+  display.display();
+
+  delay(800);
+}

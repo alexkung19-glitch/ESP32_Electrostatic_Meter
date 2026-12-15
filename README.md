@@ -12,7 +12,7 @@
   ▼                               ┌─────────────┐               ┌──────────────┐
 ┌─────────┐  Wi-Fi + MQTT (TCP)   │  topic:     │  MQTT over    │ MQTT.js      │
 │  ESP32  │ ──── port 1883 ─────▶ │ iot/        │ ── WSS 8084 ─▶│ 即時數值     │
-│ GPIO34  │  JSON publish         │ electrostatic│               │ 趨勢圖/統計  │
+│ GPIO36  │  JSON publish         │ electrostatic│               │ 趨勢圖/統計  │
 │  ADC    │                       │ /field      │               │ CSV 匯出     │
 └─────────┘                       └─────────────┘               └──────────────┘
 ```
@@ -20,6 +20,9 @@
 - 韌體走一般 MQTT TCP（1883）；瀏覽器不能開 TCP socket，所以網頁走
   MQTT over WebSocket（WSS 8084）。兩者連到同一個 broker、訂閱/發布同一個 topic。
 - 沒有硬體也可以先用網頁的「示範模式」看畫面效果。
+- 論文版韌體（1016d）走 MQTT over TLS（8883）並有 OLED 本地顯示，
+  位於 [`thesis/firmware/`](thesis/firmware/)，payload 與本網頁相同；
+  上圖的 1883 是一般版韌體（`firmware/esp32_afg_monitor/`）的作法。
 
 ## 檔案結構
 
@@ -36,6 +39,7 @@
 │       ├── esp32_afg_monitor.ino   # ESP32 Arduino 韌體
 │       ├── config.example.h        # Wi-Fi 設定範本（複製為 config.h）
 │       └── config.h                # 你的 Wi-Fi 帳密（已被 .gitignore 忽略）
+├── thesis/                     # 碩士論文整理（韌體版本、校正數據、外殼說明）
 ├── tests/
 │   └── app.test.js             # Node 內建 test runner 測試
 └── .gitignore
@@ -83,11 +87,11 @@ python3 -m http.server 8000
 
 ### 接線與電壓警告
 
-- 訊號接 **GPIO34**（`ADC_PIN` 常數可改；請用 ADC1 的 GPIO32–39，
+- 訊號接 **GPIO36 / VP**（`ADC_PIN` 常數可改；與論文版韌體一致。請用 ADC1 的 GPIO32–39，
   ADC2 會與 Wi-Fi 衝突）。
 - **ESP32 ADC 輸入不可超過 3.3V，也不可為負電壓**，否則可能損壞晶片。
   訊號源請先衰減 / 偏壓到 0–3.3V 範圍，並與 ESP32 共地（GND 相連）。
-- 換算以 3.3V / 4095 為準（12-bit）。若與電表量測有系統性誤差，
+- 換算以 3.3V / 4096 為準（12-bit，4096 階）。若與電表量測有系統性誤差，
   調整韌體中的 `ADC_VREF`、`VOLTAGE_GAIN`、`VOLTAGE_OFFSET_CORRECTION` 校正常數。
 
 ## MQTT 資料格式
@@ -101,7 +105,7 @@ python3 -m http.server 8000
 | 欄位 | 型別 | 說明 |
 | --- | --- | --- |
 | `vpp` | number | 峰對峰電壓（V），由取樣窗內 ADC 最大/最小值換算 |
-| `offset` | number | 直流偏移（V），取樣窗中點電壓 |
+| `offset` | number | 直流偏移（V），取樣窗平均電壓（sum/count × 3.3/4096） |
 | `adc_min` | int | 取樣窗內 ADC 最小值（0–4095） |
 | `adc_max` | int | 取樣窗內 ADC 最大值（0–4095） |
 
@@ -119,6 +123,16 @@ ADC 超出 0–4095 會 clamp、`adc_min > adc_max` 會互換，
 - 資料逾時提示：超過 5 秒未收到新資料顯示警告（可在 `config.js` 調整）。
 - 匯出 CSV：把目前保留的歷史資料下載成 CSV。
 - 錯誤與警告直接顯示在頁面上，不只寫在 console。
+
+## 碩士論文：ESP32 靜電計
+
+本專案同時是碩士論文「ESP32 靜電計（靜電場量測）」的即時監控端。
+論文相關檔案整理在 [`thesis/`](thesis/README.md)：
+
+- 系統架構與版本演進（舊版 → 1016a OLED 版 → 1016d OLED + MQTT TLS 版）
+- 論文版韌體原始碼（已去敏，Wi-Fi 帳密改由 `config.h` 提供）
+- TL071 校正數據（CSV）與校正分析（Offset → Output kV 線性關係）
+- SolidWorks 外殼版本紀錄與待補事項
 
 ## 測試
 

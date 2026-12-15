@@ -2,7 +2,7 @@
  * ESP32 AFG Monitor 韌體
  *
  * 功能：週期取樣 ADC，計算一段取樣窗內的 adc_min / adc_max，
- *       換算 vpp（峰對峰電壓）與 offset（中點電壓），
+ *       換算 vpp（峰對峰電壓）與 offset（取樣平均電壓），
  *       以 JSON publish 到 MQTT，網頁端（index.html）訂閱顯示。
  *
  * 資料格式：{"vpp":1.234,"offset":1.650,"adc_min":1200,"adc_max":2700}
@@ -12,7 +12,7 @@
  *   WiFi.h 為 ESP32 Arduino core 內建，不需另外安裝。
  *
  * 接線 / 安全警告：
- *   - 訊號接 ADC_PIN（預設 GPIO34，僅輸入腳位，適合 ADC1）。
+ *   - 訊號接 ADC_PIN（預設 GPIO36 / VP，僅輸入腳位，ADC1，與論文版韌體一致）。
  *   - ESP32 ADC 輸入不可超過 3.3V，也不可為負電壓，否則可能損壞晶片。
  *     訊號源（例如 AFG 函數產生器）請先衰減 / 偏壓到 0-3.3V 範圍，
  *     並與 ESP32 共地（GND 相連）。
@@ -37,11 +37,11 @@
 #define MQTT_TOPIC "iot/electrostatic/field"
 #endif
 
-static const int ADC_PIN = 34;                 // ADC 輸入腳位（GPIO34）
+static const int ADC_PIN = 36;                 // ADC 輸入腳位（GPIO36 / VP）
 static const int SAMPLE_COUNT = 1000;          // 每個取樣窗的取樣點數
 static const unsigned long PUBLISH_INTERVAL_MS = 500;  // 發布間隔
 static const float ADC_VREF = 3.3f;            // ADC 滿刻度電壓（校正常數）
-static const float ADC_FULL_SCALE = 4095.0f;   // 12-bit 滿刻度
+static const float ADC_FULL_SCALE = 4096.0f;   // 12-bit（4096 階，與論文版韌體一致）
 // 校正：若用電表量測發現讀值系統性偏高/偏低，調整 ADC_VREF，
 // 或在這裡加上增益/偏移校正係數後套用到 vpp 與 offset。
 static const float VOLTAGE_GAIN = 1.0f;
@@ -85,15 +85,18 @@ void connectMqtt() {
 void sampleAndPublish() {
   int adcMin = 4095;
   int adcMax = 0;
+  long adcSum = 0;
   for (int i = 0; i < SAMPLE_COUNT; i++) {
     int value = analogRead(ADC_PIN);
     if (value < adcMin) adcMin = value;
     if (value > adcMax) adcMax = value;
+    adcSum += value;
   }
 
   float voltsPerCount = ADC_VREF / ADC_FULL_SCALE;
   float vpp = (adcMax - adcMin) * voltsPerCount * VOLTAGE_GAIN;
-  float offset = ((adcMax + adcMin) / 2.0f) * voltsPerCount * VOLTAGE_GAIN
+  // offset = 取樣平均電壓（sum / count * 3.3 / 4096），與論文版 1016a/1016d 一致
+  float offset = (adcSum / (float)SAMPLE_COUNT) * voltsPerCount * VOLTAGE_GAIN
                  + VOLTAGE_OFFSET_CORRECTION;
 
   char payload[128];
