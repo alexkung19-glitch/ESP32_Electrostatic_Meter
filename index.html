@@ -4,192 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ESP32 AFG Monitor 即時監控</title>
-  <!-- 引入 MQTT.js 函式庫 -->
+  <link rel="stylesheet" href="assets/css/style.css">
+  <!-- MQTT.js 函式庫（瀏覽器以 WebSocket 連 MQTT broker） -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    }
-
-    body {
-      background-color: #f0f2f5;
-      color: #1f2937;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      padding: 20px;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 640px;
-      background: #ffffff;
-      border-radius: 16px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-      padding: 28px;
-    }
-
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #e5e7eb;
-      padding-bottom: 16px;
-      margin-bottom: 24px;
-    }
-
-    .header h1 {
-      font-size: 1.4rem;
-      font-weight: 700;
-      color: #111827;
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      background-color: #fef3c7;
-      color: #92400e;
-    }
-
-    .status-badge.connected {
-      background-color: #d1fae5;
-      color: #065f46;
-    }
-
-    .status-badge.disconnected {
-      background-color: #fee2e2;
-      color: #991b1b;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background-color: currentColor;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
-    .card {
-      background: #f9fafb;
-      border: 1px solid #e5e7eb;
-      border-radius: 12px;
-      padding: 20px;
-      transition: transform 0.15s ease, border-color 0.2s ease;
-    }
-
-    .card.full-width {
-      grid-column: span 2;
-    }
-
-    .card.flash {
-      border-color: #3b82f6;
-    }
-
-    .card-label {
-      font-size: 0.9rem;
-      color: #6b7280;
-      margin-bottom: 8px;
-      font-weight: 500;
-    }
-
-    .card-value {
-      font-size: 2.2rem;
-      font-weight: 700;
-      color: #111827;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .card-unit {
-      font-size: 1.1rem;
-      font-weight: 500;
-      color: #6b7280;
-      margin-left: 4px;
-    }
-
-    .vpp-color { color: #2563eb; }
-    .offset-color { color: #059669; }
-    .adc-color { color: #4b5563; font-size: 1.8rem; }
-
-    /* ADC 視覺化進度條 */
-    .adc-bar-bg {
-      width: 100%;
-      height: 10px;
-      background-color: #e5e7eb;
-      border-radius: 5px;
-      margin-top: 12px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .adc-bar-range {
-      position: absolute;
-      top: 0;
-      height: 100%;
-      background-color: #3b82f6;
-      border-radius: 5px;
-      transition: left 0.2s ease, width 0.2s ease;
-    }
-
-    .adc-scale {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.75rem;
-      color: #9ca3af;
-      margin-top: 4px;
-    }
-
-    .footer {
-      margin-top: 24px;
-      padding-top: 16px;
-      border-top: 1px solid #e5e7eb;
-      font-size: 0.85rem;
-      color: #6b7280;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .footer-row {
-      display: flex;
-      justify-content: space-between;
-    }
-
-    code {
-      background: #f3f4f6;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-family: monospace;
-      color: #374151;
-    }
-
-    @media (max-width: 480px) {
-      .grid {
-        grid-template-columns: 1fr;
-      }
-      .card.full-width {
-        grid-column: span 1;
-      }
-    }
-  </style>
 </head>
 <body>
 
-  <div class="container">
+  <main class="container">
     <div class="header">
       <h1>ESP32 AFG Monitor</h1>
       <div id="status-badge" class="status-badge">
@@ -197,6 +18,28 @@
         <span id="status-text">連線中...</span>
       </div>
     </div>
+
+    <section class="controls" aria-label="連線設定">
+      <div class="field">
+        <label for="broker-input">Broker（WebSocket URL）</label>
+        <input id="broker-input" type="url" spellcheck="false"
+               placeholder="wss://broker.emqx.io:8084/mqtt">
+      </div>
+      <div class="field">
+        <label for="topic-input">訂閱主題（Topic）</label>
+        <input id="topic-input" type="text" spellcheck="false"
+               placeholder="iot/electrostatic/field">
+      </div>
+      <div class="button-row">
+        <button id="connect-button" class="primary" type="button">連線</button>
+        <button id="disconnect-button" type="button">斷線</button>
+        <button id="demo-button" type="button" aria-pressed="false">示範模式</button>
+        <button id="export-button" type="button">匯出 CSV</button>
+      </div>
+    </section>
+
+    <p id="error-message" class="message error" role="alert" hidden></p>
+    <p id="stale-warning" class="message warning" role="status" hidden></p>
 
     <div class="grid">
       <!-- 峰對峰電壓 Vpp -->
@@ -234,100 +77,41 @@
       </div>
     </div>
 
+    <section class="chart-wrap" aria-label="歷史趨勢">
+      <div class="card-label">歷史趨勢（Vpp / Offset）</div>
+      <canvas id="chart" height="180"></canvas>
+    </section>
+
+    <section class="stats" aria-label="統計">
+      <div class="card">
+        <div class="card-label">已接收封包</div>
+        <span class="card-value stat-value" id="stat-count">0</span>
+      </div>
+      <div class="card">
+        <div class="card-label">Vpp 平均</div>
+        <span class="card-value stat-value" id="stat-vpp-avg">--</span>
+        <span class="card-unit">V</span>
+      </div>
+      <div class="card">
+        <div class="card-label">Vpp 最大</div>
+        <span class="card-value stat-value" id="stat-vpp-max">--</span>
+        <span class="card-unit">V</span>
+      </div>
+    </section>
+
     <div class="footer">
       <div class="footer-row">
         <span>訂閱主題 (Topic)：</span>
-        <code>iot/electrostatic/field</code>
+        <code id="topic-display">iot/electrostatic/field</code>
       </div>
       <div class="footer-row">
         <span>最後接收時間：</span>
         <span id="last-update">尚未收到資料</span>
       </div>
     </div>
-  </div>
+  </main>
 
-  <script>
-    // MQTT WebSocket 設定 (對應 broker.emqx.io 的 WSS 安全連接埠 8084)
-    const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
-    const TOPIC = 'iot/electrostatic/field';
-    const CLIENT_ID = 'web-afg-viewer-' + Math.random().toString(16).substring(2, 8);
-
-    const statusBadge = document.getElementById('status-badge');
-    const statusText = document.getElementById('status-text');
-    const vppEl = document.getElementById('vpp');
-    const offsetEl = document.getElementById('offset');
-    const adcRangeEl = document.getElementById('adc-range');
-    const adcBarEl = document.getElementById('adc-bar');
-    const lastUpdateEl = document.getElementById('last-update');
-
-    // 建立 MQTT 連線
-    const client = mqtt.connect(BROKER_URL, {
-      clientId: CLIENT_ID,
-      clean: true,
-      reconnectPeriod: 3000
-    });
-
-    // 連線成功事件
-    client.on('connect', () => {
-      statusBadge.className = 'status-badge connected';
-      statusText.textContent = '已連線';
-      client.subscribe(TOPIC, (err) => {
-        if (err) {
-          console.error('訂閱失敗:', err);
-        }
-      });
-    });
-
-    // 斷線或錯誤事件
-    client.on('offline', () => {
-      statusBadge.className = 'status-badge disconnected';
-      statusText.textContent = '已斷線';
-    });
-
-    client.on('reconnect', () => {
-      statusBadge.className = 'status-badge';
-      statusText.textContent = '重新連線中...';
-    });
-
-    // 接收訊息並更新畫面
-    client.on('message', (topic, message) => {
-      try {
-        const data = JSON.parse(message.toString());
-
-        // 更新 Vpp 與 Offset
-        if (data.vpp !== undefined) {
-          vppEl.textContent = Number(data.vpp).toFixed(2);
-        }
-        if (data.offset !== undefined) {
-          offsetEl.textContent = Number(data.offset).toFixed(2);
-        }
-
-        // 更新 ADC 範圍與視覺化橫條
-        if (data.adc_min !== undefined && data.adc_max !== undefined) {
-          const min = Number(data.adc_min);
-          const max = Number(data.adc_max);
-          adcRangeEl.textContent = `${min} - ${max}`;
-
-          const leftPercent = Math.max(0, Math.min(100, (min / 4095) * 100));
-          const widthPercent = Math.max(1, Math.min(100 - leftPercent, ((max - min) / 4095) * 100));
-          adcBarEl.style.left = `${leftPercent}%`;
-          adcBarEl.style.width = `${widthPercent}%`;
-        }
-
-        // 更新時間戳記
-        const now = new Date();
-        lastUpdateEl.textContent = now.toLocaleTimeString('zh-TW', { hour12: false });
-
-        // 卡片邊框閃爍提示資料更新
-        document.querySelectorAll('.card').forEach(card => {
-          card.classList.add('flash');
-          setTimeout(() => card.classList.remove('flash'), 200);
-        });
-
-      } catch (e) {
-        console.error('JSON 解析錯誤:', e, message.toString());
-      }
-    });
-  </script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/app.js"></script>
 </body>
 </html>

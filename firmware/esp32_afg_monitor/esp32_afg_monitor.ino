@@ -1,0 +1,130 @@
+/*
+ * ESP32 AFG Monitor 韌體
+ *
+ * 功能：週期取樣 ADC，計算一段取樣窗內的 adc_min / adc_max，
+ *       換算 vpp（峰對峰電壓）與 offset（中點電壓），
+ *       以 JSON publish 到 MQTT，網頁端（index.html）訂閱顯示。
+ *
+ * 資料格式：{"vpp":1.234,"offset":1.650,"adc_min":1200,"adc_max":2700}
+ *
+ * 需要的函式庫（Arduino IDE「管理函式庫」安裝）：
+ *   - PubSubClient（作者 Nick O'Leary）
+ *   WiFi.h 為 ESP32 Arduino core 內建，不需另外安裝。
+ *
+ * 接線 / 安全警告：
+ *   - 訊號接 ADC_PIN（預設 GPIO34，僅輸入腳位，適合 ADC1）。
+ *   - ESP32 ADC 輸入不可超過 3.3V，也不可為負電壓，否則可能損壞晶片。
+ *     訊號源（例如 AFG 函數產生器）請先衰減 / 偏壓到 0-3.3V 範圍，
+ *     並與 ESP32 共地（GND 相連）。
+ *   - 使用 Wi-Fi 時請用 ADC1 腳位（GPIO32-39）；ADC2 會與 Wi-Fi 衝突。
+ *
+ * 使用前：複製 config.example.h 為 config.h 並填入 Wi-Fi 帳密。
+ */
+
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+#include "config.h"
+
+// ---- 可調整常數 -----------------------------------------------------------
+#ifndef MQTT_HOST
+#define MQTT_HOST "broker.emqx.io"
+#endif
+#ifndef MQTT_PORT
+#define MQTT_PORT 1883  // 韌體走 TCP；網頁端走 WSS 8084，連的是同一個 broker
+#endif
+#ifndef MQTT_TOPIC
+#define MQTT_TOPIC "iot/electrostatic/field"
+#endif
+
+static const int ADC_PIN = 34;                 // ADC 輸入腳位（GPIO34）
+static const int SAMPLE_COUNT = 1000;          // 每個取樣窗的取樣點數
+static const unsigned long PUBLISH_INTERVAL_MS = 500;  // 發布間隔
+static const float ADC_VREF = 3.3f;            // ADC 滿刻度電壓（校正常數）
+static const float ADC_FULL_SCALE = 4095.0f;   // 12-bit 滿刻度
+// 校正：若用電表量測發現讀值系統性偏高/偏低，調整 ADC_VREF，
+// 或在這裡加上增益/偏移校正係數後套用到 vpp 與 offset。
+static const float VOLTAGE_GAIN = 1.0f;
+static const float VOLTAGE_OFFSET_CORRECTION = 0.0f;
+// --------------------------------------------------------------------------
+
+WiFiClient wifiClient;
+PubSubClient mqtt(wifiClient);
+
+unsigned long lastPublishAt = 0;
+unsigned long lastWifiAttemptAt = 0;
+unsigned long lastMqttAttemptAt = 0;
+
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastWifiAttemptAt < 5000) return;  // 每 5 秒重試，避免阻塞迴圈
+  lastWifiAttemptAt = now;
+
+  Serial.printf("[WiFi] 連線到 %s ...\n", WIFI_SSID);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+}
+
+void connectMqtt() {
+  if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastMqttAttemptAt < 3000) return;  // 每 3 秒重試
+  lastMqttAttemptAt = now;
+
+  String clientId = "esp32-afg-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+  Serial.printf("[MQTT] 連線到 %s:%d（clientId=%s）...\n",
+                MQTT_HOST, MQTT_PORT, clientId.c_str());
+  if (mqtt.connect(clientId.c_str())) {
+    Serial.println("[MQTT] 已連線");
+  } else {
+    Serial.printf("[MQTT] 連線失敗，state=%d，稍後重試\n", mqtt.state());
+  }
+}
+
+void sampleAndPublish() {
+  int adcMin = 4095;
+  int adcMax = 0;
+  for (int i = 0; i < SAMPLE_COUNT; i++) {
+    int value = analogRead(ADC_PIN);
+    if (value < adcMin) adcMin = value;
+    if (value > adcMax) adcMax = value;
+  }
+
+  float voltsPerCount = ADC_VREF / ADC_FULL_SCALE;
+  float vpp = (adcMax - adcMin) * voltsPerCount * VOLTAGE_GAIN;
+  float offset = ((adcMax + adcMin) / 2.0f) * voltsPerCount * VOLTAGE_GAIN
+                 + VOLTAGE_OFFSET_CORRECTION;
+
+  char payload[128];
+  snprintf(payload, sizeof(payload),
+           "{\"vpp\":%.3f,\"offset\":%.3f,\"adc_min\":%d,\"adc_max\":%d}",
+           vpp, offset, adcMin, adcMax);
+
+  bool ok = mqtt.publish(MQTT_TOPIC, payload);
+  Serial.printf("[Publish] %s -> %s %s\n", MQTT_TOPIC, payload, ok ? "OK" : "FAILED");
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(100);
+  Serial.println("\nESP32 AFG Monitor 啟動");
+
+  analogReadResolution(12);                    // 12-bit（0-4095）
+  analogSetPinAttenuation(ADC_PIN, ADC_11db);  // 量程約 0-3.3V
+
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  connectWifi();
+}
+
+void loop() {
+  connectWifi();   // Wi-Fi 斷線自動重連
+  connectMqtt();   // MQTT 斷線自動重連
+  mqtt.loop();
+
+  unsigned long now = millis();
+  if (mqtt.connected() && now - lastPublishAt >= PUBLISH_INTERVAL_MS) {
+    lastPublishAt = now;
+    sampleAndPublish();
+  }
+}
