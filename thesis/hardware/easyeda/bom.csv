@@ -1,0 +1,17 @@
+designator,name_or_value,package,lcsc_part,manufacturer,manufacturer_part,quantity,notes
+U1.1,TL071HIDR,SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL,C5214234,TI,TL071HIDR,1,JFET input op-amp
+ESP32,NodeMCU ESP32 module,NODEMCU-ESP32S-CORRECT3,,,Nodemcu esp32,1,Symbol NODEMCU_ESP32-RUSS
+J1,Pin header 1x1 (probe input),HDR-M-2.54_1X1,C81276,,,1,External probe not in schematic
+R1,Variable resistor 1Mohm,RES-ADJ-SMD_3P-L3.4-W3.1_JER33X-1-24,C48997894,JIERR,JER33X-1-16,1,Part number suffix differs from package name
+R2,Variable resistor 50kohm,RES-ADJ-SMD_3P-L3.4-W3.1_303-53,C48997890,JIERR,JER33X-1-54,1,Output attenuator
+R3,Variable resistor 500kohm,RES-ADJ-SMD_JER33X-1-14,C48997889,JIERR,JER33X-1-55,1,Bias/gain network
+R4,1Mohm,R0603,C2907003,FOJAN,FRC0603F1004TS,1,Series resistor to TL071 IN+
+R5,10Mohm,R0603,C114606,YAGEO,RC0603FR-0710ML,1,Feedback resistor
+R6,1Mohm,R0603,C2907003,FOJAN,FRC0603F1004TS,1,Probe node to GND
+R7,1kohm,R0603,C2907113,FOJAN,FRC0603J102 TS,1,Part number contains a space in source
+C1,1uF,C0603,C5199872,SAMSUNG,CL10B105KB8NQNC,1,ADC node low-pass / charge reservoir
+U2,USB CKCS battery charger module,USB CKCS BATTERY CHARGER_DL,,,,1,Pins B+/B-/Ctrl/GND/5V; module model TBD
+U3,18650 battery holder 1-cell,BAT-TH_18650-C9900004923,C9900004923,,18650 battery holder,1,Pin1=BAT Pin2=GND
+POWER1,Tactile switch K2-1103DP-M4SW-04,KEY-TH_4P-L12.0-W12.0-P5.00-LS12.5,C128053,,K2-1103DP-M4SW-04,1,Only pin1 GND and pin4 Ctrl connected
+SWITCH,Pin socket 1x2,HDR-F-2.54_1X2,C49661,,,1,Between 5V and +5V nets; external switch/jumper presumed
+MOTOR,Pin socket 1x2,HDR-F-2.54_1X2,C49661,,,1,3V3/GND output; purpose TBD

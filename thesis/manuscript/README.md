@@ -11,7 +11,7 @@
 | [00-abstract.md](00-abstract.md) | 中英文摘要與關鍵詞 | 初稿完成（數字與校正分析一致） |
 | [01-introduction.md](01-introduction.md) | 第一章 緒論：背景動機、研究問題與目的、名詞釋義、研究流程、範圍與限制 | 初稿完成；流程圖待製作 |
 | [02-literature-review.md](02-literature-review.md) | 第二章 文獻探討：危害與需求、量測原理、TL071 前端、ESP32/MQTT、缺口與設計需求 | 初稿完成（21 筆查證文獻） |
-| [03-methodology.md](03-methodology.md) | 第三章 研究方法：架構、硬體、韌體、軟體平台、校正設計、可信度 | 初稿完成；前端電路待 EasyEDA 圖 |
+| [03-methodology.md](03-methodology.md) | 第三章 研究方法：架構、硬體、韌體、軟體平台、校正設計、可信度 | 初稿完成；前端電路已依 EasyEDA 圖補入 3.2.1 |
 | [04-results.md](04-results.md) | 第四章 研究結果與分析：功能驗證、校正結果、可信度邊界、對照討論 | 初稿完成；圖 4-1/4-2 待製作、實機驗證待補 |
 | [05-conclusion.md](05-conclusion.md) | 第五章 結論與建議 | 初稿完成 |
 | [references.md](references.md) | 參考文獻（[1]–[21]，附 DOI/URL） | 已查證；繳交前依學校格式排版 |
@@ -25,7 +25,7 @@
 | 五章初稿 | ✅ | 每章有實質內容，非僅標題架構 |
 | 文獻查證 | ✅ | 21 筆：期刊、標準、官方 datasheet |
 | 校正統計 | ✅ | 與 `../docs/calibration-analysis.md` 一致，可重算 |
-| TL071 前端電路 | 【待補】 | 待 EasyEDA 電路圖：拓撲、增益、偏壓、探頭幾何（第三章 3.2.1） |
+| TL071 前端電路 | ✅（部分待確認） | EasyEDA 圖已備份於 `../hardware/easyeda/`，拓撲／增益／偏壓已補入第三章 3.2.1；探頭幾何、可變電阻設定值、圖面 PDF/PNG 待補 |
 | 校正實驗條件 | 【待補】 | 距離、溫濕度、參考儀器型號（第三章 3.5） |
 | 重複量測校正 | 【待執行】 | 設計已寫於 3.5 節，尚未執行 |
 | 實機驗證 | 【待執行】 | 燒錄、OLED、MQTT TLS 實連、ADC 實測（第四章表 4-1） |

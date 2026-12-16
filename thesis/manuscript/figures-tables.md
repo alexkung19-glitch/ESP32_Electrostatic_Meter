@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 圖 1-1 | 研究流程圖 | 第一章 1.4 節流程 | 待製作 |
 | 圖 3-1 | 系統架構圖（前端→ESP32→OLED/MQTT→監控端） | thesis/README.md 架構圖重繪 | 待製作 |
-| 圖 3-2 | TL071 前端電路圖 | EasyEDA 匯出 | 待補素材【待補：EasyEDA 電路圖】 |
+| 圖 3-2 | TL071 前端電路圖 | EasyEDA 原始檔已備份於 `../hardware/easyeda/` | 待製作【待補：匯出 PDF/PNG】 |
 | 圖 3-3 | 韌體流程圖（取樣、計算、發布、重連） | 1016d 程式碼 | 待製作 |
 | 圖 3-4 | 網頁儀表板截圖 | GitHub Pages 實站截圖 | 待製作 |
 | 圖 3-5 | Android APK／Windows EXE 畫面 | Releases v0.1.0 實機截圖 | 待補素材 |
@@ -26,7 +26,7 @@
 | 表 1-1 | 名詞釋義（一般性／操作性定義） | 01-introduction.md 1.3 | 已有 |
 | 表 2-1 | 既有靜電量測方案與本研究對照 | 02-literature-review.md 2.5 | 已有 |
 | 表 2-2 | 本研究設計需求（R1–R7） | 02-literature-review.md 2.5 | 已有 |
-| 表 3-1 | 前端元件表 | 03-methodology.md 3.2.1 | 待補素材【待補：EasyEDA 電路圖】 |
+| 表 3-1 | 前端元件表 | 03-methodology.md 3.2.1 | 已有（完整 BOM 見 `../hardware/easyeda/bom.csv`） |
 | 表 3-2 | 韌體版本演進 | 03-methodology.md 3.2.3 | 已有 |
 | 表 4-1 | 系統驗證狀態（已驗證／待實機驗證） | 04-results.md 4.1 | 已有（實機結果待回填） |
 | 表 4-2 | 校正描述統計與迴歸結果 | 04-results.md 4.2 | 已有 |
@@ -37,4 +37,4 @@
 - 圖 4-1／4-2 以 Python（matplotlib）由 CSV 直接產生，腳本隨 repo 保存，確保可重現；
 散佈圖標示校正範圍邊界，殘差圖加零線與 ±RMSE 參考線。
 - 截圖類圖表須註明資料來源（真實量測或示範模式），避免誤導。
-- 電路圖匯出時同時保存原始工程檔與 PDF/PNG，放入 `../hardware/` 對應目錄後在此更新狀態。
+- 電路圖原始工程檔已保存於 `../hardware/easyeda/`；PDF/PNG 匯出後放入同目錄並在此更新狀態。
