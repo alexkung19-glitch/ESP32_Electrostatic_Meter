@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 圖 1-1 | 研究流程圖 | 第一章 1.4 節流程 | 待製作 |
 | 圖 3-1 | 系統架構圖（前端→ESP32→OLED/MQTT→監控端） | thesis/README.md 架構圖重繪 | 待製作 |
-| 圖 3-2 | TL071 前端電路圖 | EasyEDA 原始檔已備份於 `../hardware/easyeda/` | 待製作【待補：匯出 PDF/PNG】 |
+| 圖 3-2 | TL071 前端與 ADC 輸入保護電路圖（含 D1 箝位） | EasyEDA 原始檔渲染（`figures/fig-circuit-frontend.png`；全圖 `figures/fig-circuit-schematic.png`） | 已有（已插入第三章 3.2.1） |
 | 圖 3-3 | 韌體流程圖（取樣、計算、發布、重連） | 1016d 程式碼 | 待製作 |
 | 圖 3-4 | 網頁儀表板截圖 | GitHub Pages 實站截圖 | 待製作 |
 | 圖 3-5 | Android APK／Windows EXE 畫面 | Releases v0.1.0 實機截圖 | 待補素材 |
@@ -37,4 +37,4 @@
 - 圖 4-1／4-2 以 Python（matplotlib）由 CSV 直接產生，腳本隨 repo 保存，確保可重現；
 散佈圖標示校正範圍邊界，殘差圖加零線與 ±RMSE 參考線。
 - 截圖類圖表須註明資料來源（真實量測或示範模式），避免誤導。
-- 電路圖原始工程檔已保存於 `../hardware/easyeda/`；PDF/PNG 匯出後放入同目錄並在此更新狀態。
+- 電路圖原始工程檔保存於 `../hardware/easyeda/`；圖 3-2 已由原始檔渲染為 PNG 並插入第三章，全圖一併存於 `figures/` 備用。
