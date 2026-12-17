@@ -15,3 +15,4 @@ U3,18650 battery holder 1-cell,BAT-TH_18650-C9900004923,C9900004923,,18650 batte
 POWER1,Tactile switch K2-1103DP-M4SW-04,KEY-TH_4P-L12.0-W12.0-P5.00-LS12.5,C128053,,K2-1103DP-M4SW-04,1,Only pin1 GND and pin4 Ctrl connected
 SWITCH,Pin socket 1x2,HDR-F-2.54_1X2,C49661,,,1,Between 5V and +5V nets; external switch/jumper presumed
 MOTOR,Pin socket 1x2,HDR-F-2.54_1X2,C49661,,,1,3V3/GND output; purpose TBD
+D1,Zener diode 3.9V BZT52C3V9,SOD-123,C545281,LGE,BZT52C3V9,1,500mW; cathode to GPIO36/A0 node anode to GND; ADC overvoltage clamp parallel with C1
